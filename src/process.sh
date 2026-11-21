@@ -1541,6 +1541,8 @@ function __dybatpho_process_group_of_into {
 #
 # @arg $1 string Path of the PID file
 # @arg $2 number? Process ID to record, default is the current script's `$$`
+# @note The process's start fingerprint, from `dybatpho::process_start_time`, is written to `<path>.start` with the ID;
+#   the PID file itself keeps the ID alone, so `kill $(cat <path>)` is not affected
 # @exitcode 0 The PID file was written
 # @exitcode 1 Stop the script when the process ID is not a number or the file cannot be written
 # @note `$$` is the script's own process ID and stays the same inside a subshell, which is what a PID file is expected
@@ -1565,6 +1567,14 @@ function dybatpho::pid_file_write {
   [[ -d "${directory}" ]] || mkdir -p -- "${directory}" \
     || dybatpho::die "${FUNCNAME[0]}: Cannot create directory ${directory}"
 
+  # The process's start fingerprint goes to `<path>.start`, with the ID, so
+  # `pid_file_is_running` can tell the process from a later one given the same
+  # ID. Not a second line here: `kill $(cat app.pid)` would read it as more IDs.
+  # Written first, so a reader never pairs a new ID with an old start.
+  local start=""
+  __dybatpho_process_start_into start "${pid}" || start=""
+  __dybatpho_process_pid_start_write "${path}.start" "${pid}" "${start}" \
+    || dybatpho::die "${FUNCNAME[0]}: Cannot write ${path}.start"
   # Created with noclobber, so a file or link already at the staging name is
   # refused rather than written through.
   local staged="${path}.${BASHPID}.tmp"
@@ -1592,17 +1602,17 @@ function dybatpho::pid_file_write {
 #
 # @arg $1 string Path of the PID file
 # @exitcode 0 The recorded process is running
-# @exitcode 1 There is no readable PID file, its contents are not a process ID, or that process has exited
-# @note A PID file whose process has exited can be reused by an unrelated process that happens to receive the same ID,
-#   which
-#   no PID file can detect; use `dybatpho::lock_acquire` when the answer has to be exact.
+# @exitcode 1 There is no readable PID file, its contents are not a process ID, that process has exited, or another
+#   process now has its ID
+# @note A file written by `dybatpho::pid_file_write` carries the process's start fingerprint, so a later process given
+#   the same ID is told apart. A file holding the ID alone, as another tool writes it, cannot tell them apart.
 #######################################
 function dybatpho::pid_file_is_running {
   local path
   dybatpho::expect_args path -- "$@"
   [[ -r "${path}" ]] || return 1
 
-  local pid=""
+  local pid="" recorded="" start="" current
   IFS= read -r pid < "${path}" 2> /dev/null || true
   # A PID file written by another tool can carry surrounding whitespace.
   pid="${pid//[[:space:]]/}"
@@ -1610,9 +1620,42 @@ function dybatpho::pid_file_is_running {
   # `kill -0` is refused for a process of another user, which is not the same
   # as the process being gone: a daemon running as root, checked by its
   # unprivileged status script, was reported as not running.
-  kill -0 "${pid}" 2> /dev/null && return 0
-  [[ -d "/proc/${pid}" ]] && return 0
-  ps -p "${pid}" &> /dev/null
+  kill -0 "${pid}" 2> /dev/null || [[ -d "/proc/${pid}" ]] || ps -p "${pid}" &> /dev/null || return 1
+  # The start recorded beside it counts only for this same ID: another tool may
+  # have rewritten the PID file and left an old `.start` behind.
+  IFS= read -r recorded < "${path}.start" 2> /dev/null || true
+  [[ "${recorded%% *}" == "${pid}" ]] || return 0
+  start="${recorded#* }"
+  # A carriage return or trailing blanks, as an editor may leave, are not part of it.
+  start="${start%$'\r'}"
+  start="${start%"${start##*[![:space:]]}"}"
+  # A recorded start that no longer matches: another process got the ID. One
+  # that cannot be read now is not proof of either, so the answer stays alive.
+  [[ -n "${start}" && "${start}" != "${recorded}" ]] || return 0
+  __dybatpho_process_start_into current "${pid}" || return 0
+  [[ "${current}" == "${start}" ]]
+}
+
+#######################################
+# @description Write the ID and start fingerprint of `pid_file_write` beside
+#   the PID file, atomically, or remove an older one when the start is unknown.
+# @arg $1 string Path of the `.start` file
+# @arg $2 number Process ID
+# @arg $3 string Start fingerprint, or empty
+# @exitcode 1 It cannot be written
+# @internal
+#######################################
+function __dybatpho_process_pid_start_write {
+  if [[ -z "$3" ]]; then
+    rm -f -- "$1"
+    return
+  fi
+  local staged="$1.${BASHPID}.tmp"
+  (set -C && printf '%s %s\n' "$2" "$3" > "${staged}") 2> /dev/null || return 1
+  mv -f -- "${staged}" "$1" || {
+    rm -f -- "${staged}"
+    return 1
+  }
 }
 
 #######################################
@@ -1638,5 +1681,6 @@ function dybatpho::pid_file_remove {
     dybatpho::debug "Left ${path} alone: it records pid ${recorded}, not ${pid}"
     return 1
   fi
-  rm -f -- "${path}"
+  # The start `pid_file_write` recorded beside it goes too.
+  rm -f -- "${path}" "${path}.start"
 }

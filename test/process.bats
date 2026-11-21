@@ -1347,13 +1347,49 @@ SCRIPT
   local pid_file="${BATS_TEST_TMPDIR}/run/app.pid"
   dybatpho::pid_file_write "${pid_file}"
   assert_file_exist "${pid_file}"
+  # The ID alone, so `kill $(cat app.pid)` reads one ID; the start goes beside it.
+  local start
+  dybatpho::process_start_time start "$$"
   assert_equal "$(< "${pid_file}")" "$$"
+  assert_equal "$(< "${pid_file}.start")" "$$ ${start}"
 
-  dybatpho::pid_file_write "${pid_file}" 4242
-  assert_equal "$(< "${pid_file}")" "4242"
+  # A process that is not running has no fingerprint, and leaves no `.start`.
+  dybatpho::pid_file_write "${pid_file}" 4242424
+  assert_equal "$(< "${pid_file}")" "4242424"
+  assert_file_not_exist "${pid_file}.start"
   # The staging file used for the atomic move must not be left behind.
   run_traced bash -c "ls '${BATS_TEST_TMPDIR}/run' | grep -c tmp"
   assert_output "0"
+}
+
+@test "dybatpho::pid_file_is_running tells the recorded process from a later one given its ID" {
+  local pid_file="${BATS_TEST_TMPDIR}/app.pid"
+  sleep 30 &
+  local pid=$!
+  dybatpho::pid_file_write "${pid_file}" "${pid}"
+  run_traced dybatpho::pid_file_is_running "${pid_file}"
+  assert_success
+  local start
+  start="$(< "${pid_file}.start")"
+  start="${start#* }"
+  # A carriage return or trailing blanks left by an editor change nothing.
+  printf '%s %s \r\n' "${pid}" "${start}" > "${pid_file}.start"
+  run_traced dybatpho::pid_file_is_running "${pid_file}"
+  assert_success
+  # The same ID with another start: what a reused ID looks like.
+  printf '%s %s\n' "${pid}" "a start that is not this one" > "${pid_file}.start"
+  run_traced -1 dybatpho::pid_file_is_running "${pid_file}"
+  # A `.start` left for another ID, by a tool that rewrote the PID file: judged by the ID.
+  printf '%s %s\n' 4242424 "a start that is not this one" > "${pid_file}.start"
+  run_traced dybatpho::pid_file_is_running "${pid_file}"
+  assert_success
+  # pid_file_remove takes the `.start` with it.
+  dybatpho::pid_file_write "${pid_file}" "${pid}"
+  run_traced dybatpho::pid_file_remove "${pid_file}" "${pid}"
+  assert_success
+  assert_file_not_exist "${pid_file}"
+  assert_file_not_exist "${pid_file}.start"
+  kill "${pid}"
 }
 
 @test "dybatpho::pid_file_write rejects something that is not a process id" {

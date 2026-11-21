@@ -748,6 +748,7 @@ dybatpho::trap 'dybatpho::pid_file_remove /var/run/app.pid' EXIT
 
 **📝 Notes**
 
+- The process's start fingerprint, from `dybatpho::process_start_time`, is written to `<path>.start` with the ID; the PID file itself keeps the ID alone, so `kill $(cat <path>)` is not affected
 - `$$` is the script's own process ID and stays the same inside a subshell, which is what a PID file is expected to hold. Pass `${BASHPID}` explicitly to record a subshell instead.
 
 **🚦 Exit codes**
@@ -782,12 +783,12 @@ fi
 
 **📝 Notes**
 
-- A PID file whose process has exited can be reused by an unrelated process that happens to receive the same ID, which no PID file can detect; use `dybatpho::lock_acquire` when the answer has to be exact.
+- A file written by `dybatpho::pid_file_write` carries the process's start fingerprint, so a later process given the same ID is told apart. A file holding the ID alone, as another tool writes it, cannot tell them apart.
 
 **🚦 Exit codes**
 
 - `0`: The recorded process is running
-- `1`: There is no readable PID file, its contents are not a process ID, or that process has exited
+- `1`: There is no readable PID file, its contents are not a process ID, that process has exited, or another process now has its ID
 
 ---
 

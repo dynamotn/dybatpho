@@ -127,6 +127,12 @@ Older releases are archived by major version: [5.x](docs/changelog/CHANGELOG-5.x
 
 ### Changed
 
+- **`process` — a PID file tells its process from a later one given the same
+  ID.** `dybatpho::pid_file_write` records the ID and the process's start
+  fingerprint in `<file>.start`, and `dybatpho::pid_file_is_running` answers 1
+  when the process now holding the ID started at another time. The PID file
+  keeps the ID alone, so `kill $(cat <file>)` is not affected, and a PID file
+  without a `.start` is judged as before.
 - **`config` — `dybatpho::config_save` writes TOML with the `json` module's
   encoder.** Adding a key to a TOML file that ends in a table now saves it
   ahead of the table instead of refusing the save with any `yq`; saving TOML

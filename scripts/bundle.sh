@@ -368,7 +368,7 @@ function __dybatpho_bundle_run {
   dybatpho::safe_overwrite "${OUTPUT}" || dybatpho::die "Aborted: ${OUTPUT} already exists"
   local _dir
   _dir="$(dybatpho::path_dirname "${OUTPUT}")"
-  dybatpho::ensure_dir "${_dir}" > /dev/null
+  dybatpho::ensure_dir --quiet "${_dir}"
 
   {
     __dybatpho_bundle_prologue "${_modules}"

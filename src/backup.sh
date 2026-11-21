@@ -488,7 +488,7 @@ function dybatpho::backup_create {
     name="$(dybatpho::path_basename "${source}")"
   fi
 
-  dybatpho::ensure_dir "${destination}" > /dev/null
+  dybatpho::ensure_dir --quiet "${destination}"
 
   local stamp final
   stamp="$(__dybatpho_backup_stamp)"
@@ -711,7 +711,7 @@ function dybatpho::backup_restore {
   dybatpho::expect_args archive target -- "$@"
 
   dybatpho::backup_verify "${archive}" || return 1
-  dybatpho::ensure_dir "${target}" > /dev/null
+  dybatpho::ensure_dir --quiet "${target}"
 
   if __dybatpho_backup_is_snapshot "${archive}"; then
     __dybatpho_backup_restore_snapshot "${force}" "${archive}" "${target}"

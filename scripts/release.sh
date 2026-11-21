@@ -337,7 +337,7 @@ function __dybatpho_release_artifacts {
   # A directory per version: the checksums cover every file beside them, and a
   # bundle left from an earlier release must not be listed with this one.
   _dir="${DIST_DIR}/${_version}"
-  dybatpho::ensure_dir "${_dir}" > /dev/null
+  dybatpho::ensure_dir --quiet "${_dir}"
   _bundle="${_dir}/dybatpho-${_version}.bundle.sh"
   # Standard output here is the artifact list the caller reads, so progress and
   # whatever the bundler prints both belong on standard error.

@@ -396,7 +396,7 @@ function dybatpho::release_package {
     printf '%s\n' "${artifact}"
     return 0
   fi
-  dybatpho::ensure_dir "${output_dir}" > /dev/null
+  dybatpho::ensure_dir --quiet "${output_dir}"
   dybatpho::archive_create "${source}" "${artifact}"
   printf '%s\n' "${artifact}"
 }

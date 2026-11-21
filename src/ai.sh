@@ -253,7 +253,7 @@ function __dybatpho_ai_state_path_into {
     __dybatpho_xdg_dir_into __dybatpho_ai_state_dir ai XDG_STATE_HOME ".local/state" dybatpho
     # The counters are bookkeeping, not an effect the caller asked for, so a dry
     # run still needs the directory: without it the first count aborts.
-    DYBATPHO_DRY_RUN=false dybatpho::ensure_dir "${__dybatpho_ai_state_dir}" 700 > /dev/null
+    DYBATPHO_DRY_RUN=false dybatpho::ensure_dir --quiet "${__dybatpho_ai_state_dir}" 700
     DYBATPHO_AI_STATE_FILE="${__dybatpho_ai_state_dir}/ai_state_$$"
   fi
   __dybatpho_ai_state_out="${DYBATPHO_AI_STATE_FILE}"

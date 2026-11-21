@@ -83,7 +83,7 @@ function __dybatpho_queue_dir_into {
 function __dybatpho_queue_prepare {
   local state
   for state in pending claimed dead; do
-    dybatpho::ensure_dir "$1/${state}" > /dev/null
+    dybatpho::ensure_dir --quiet "$1/${state}"
   done
 }
 

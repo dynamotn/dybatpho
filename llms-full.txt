@@ -263,6 +263,7 @@ Utilities for file handling. Loaded: always. Stability: stable. Reference: [docs
 - `dybatpho::file_ensure_line [string] <string> <string>` — Append a line to a file unless the exact line is already there.
 - `dybatpho::file_remove_line <string> <string>` — Remove every occurrence of an exact line from a file.
 - `dybatpho::file_hash <string> [string]` — Print the checksum of a file.
+- `dybatpho::file_hashes <string> <string...>` — Hash several files with one checksum process instead of one per file, setting each file's checksum in an associative array keyed by the name as given.
 - `dybatpho::file_size <string>` — Print the size of a file in bytes.
 - `dybatpho::file_age_seconds <string>` — Print how many seconds have passed since a file was last modified.
 - `dybatpho::file_backup <string>` — Copy a file next to itself under a timestamped name and print the copy's path, so that a caller can undo a change it is about to make.

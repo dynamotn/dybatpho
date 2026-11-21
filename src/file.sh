@@ -1361,6 +1361,159 @@ function dybatpho::file_hash {
 }
 
 #######################################
+# @description Hash several files with one checksum process instead of one per
+#   file, setting each file's checksum in an associative array keyed by the
+#   name as given. Each checksum is the one `dybatpho::file_hash` gives.
+# @example
+#   local -A sums=()
+#   dybatpho::file_hashes sums -- ./dist/*.tar.gz
+#   for name in "${!sums[@]}"; do printf '%s  %s\n' "${sums[${name}]}" "${name}"; done
+#
+# @arg $1 string Name of the associative array receiving the checksums; it is emptied first
+# @arg $@ string `--algorithm <name>` (`md5`, `sha1`, `sha256` by default, or `sha512`), then `--` and the files
+# @set The named associative array
+# @exitcode 1 Stop the script when a file is missing or cannot be read, the algorithm is unknown, or no checksum tool
+#   answers
+#######################################
+function dybatpho::file_hashes {
+  (($# >= 1)) || dybatpho::die "${FUNCNAME[0]}: Expected: array [--algorithm name] -- file..."
+  local __dybatpho_file_sums_var="$1" __dybatpho_file_sums_algorithm=sha256
+  shift
+  [[ "${__dybatpho_file_sums_var}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && "${__dybatpho_file_sums_var}" != __dybatpho* ]] \
+    || dybatpho::die "${FUNCNAME[0]}: Invalid name for the result array: '${__dybatpho_file_sums_var}'"
+  if [[ "${1-}" == "--algorithm" ]]; then
+    (($# >= 2)) || dybatpho::die "${FUNCNAME[0]}: --algorithm expects a value"
+    __dybatpho_file_sums_algorithm="$(dybatpho::lower "$2")"
+    shift 2
+  fi
+  [[ "${1-}" != "--" ]] || shift
+  case "${__dybatpho_file_sums_algorithm}" in
+    md5 | sha1 | sha256 | sha512) ;; # kcov(skip) - a case arm has no command to fire on
+    *) dybatpho::die "${FUNCNAME[0]}: Unknown algorithm '${__dybatpho_file_sums_algorithm}'" ;;
+  esac
+  local __dybatpho_file_sums_one
+  for __dybatpho_file_sums_one in "$@"; do
+    dybatpho::is file "${__dybatpho_file_sums_one}" && [[ -r "${__dybatpho_file_sums_one}" ]] \
+      || dybatpho::die "${FUNCNAME[0]}: Cannot read ${__dybatpho_file_sums_one}"
+  done
+  local -a __dybatpho_file_sums_list=()
+  __dybatpho_file_hashes_into __dybatpho_file_sums_list "${__dybatpho_file_sums_algorithm}" "$@" \
+    || dybatpho::die "${FUNCNAME[0]}: Cannot hash the files given"
+  local -n __dybatpho_file_sums_ref="${__dybatpho_file_sums_var}"
+  __dybatpho_file_sums_ref=()
+  local -i __dybatpho_file_sums_at=0
+  for __dybatpho_file_sums_one in "$@"; do
+    __dybatpho_file_sums_ref["${__dybatpho_file_sums_one}"]="${__dybatpho_file_sums_list[__dybatpho_file_sums_at++]}"
+  done
+}
+
+#######################################
+# @description Hash readable regular files, in batches of one checksum process
+#   each, into an array in the order given. The checksums are taken from each
+#   output line by position, never by reading the name back: a name holding a
+#   newline would split its line, so such a file is hashed alone, on standard
+#   input, as `dybatpho::file_hash` does.
+# @arg $1 string Name of the array receiving the checksums
+# @arg $2 string Algorithm, already checked
+# @arg $@ string Files
+# @set The named array
+# @exitcode 1 No checksum tool answered for every file
+# @internal
+#######################################
+function __dybatpho_file_hashes_into {
+  local -n __dybatpho_file_batch_ref="$1"
+  local __dybatpho_file_batch_algorithm="$2"
+  shift 2
+  __dybatpho_file_batch_ref=()
+  local -a __dybatpho_file_batch_tool=() __dybatpho_file_batch_names=() __dybatpho_file_batch_lines=()
+  __dybatpho_file_hash_tool_into __dybatpho_file_batch_tool "${__dybatpho_file_batch_algorithm}" || return 1
+  local __dybatpho_file_batch_one __dybatpho_file_batch_line
+  local -i __dybatpho_file_batch_start=0 __dybatpho_file_batch_at
+  while ((__dybatpho_file_batch_start < $#)); do
+    __dybatpho_file_batch_names=("${@:__dybatpho_file_batch_start+1:256}")
+    __dybatpho_file_batch_start+=${#__dybatpho_file_batch_names[@]}
+    __dybatpho_file_hash_batch_into __dybatpho_file_batch_lines __dybatpho_file_batch_tool \
+      ${__dybatpho_file_batch_names[@]+"${__dybatpho_file_batch_names[@]}"} || return 1
+    __dybatpho_file_batch_at=0
+    for __dybatpho_file_batch_one in ${__dybatpho_file_batch_names[@]+"${__dybatpho_file_batch_names[@]}"}; do
+      if [[ "${__dybatpho_file_batch_one}" == *$'\n'* ]]; then
+        __dybatpho_file_batch_line="$(dybatpho::file_hash "${__dybatpho_file_batch_one}" \
+          "${__dybatpho_file_batch_algorithm}")" || return 1
+      else
+        __dybatpho_file_batch_line="${__dybatpho_file_batch_lines[__dybatpho_file_batch_at++]}"
+        # `openssl` prints `ALGO(name)= digest`; the others `digest  name`, with
+        # a `\` in front when they escaped the name.
+        [[ "${__dybatpho_file_batch_tool[0]}" != openssl ]] \
+          || __dybatpho_file_batch_line="${__dybatpho_file_batch_line##* }"
+        __dybatpho_file_batch_line="${__dybatpho_file_batch_line#\\}"
+        __dybatpho_file_batch_line="${__dybatpho_file_batch_line%% *}"
+      fi
+      [[ "${__dybatpho_file_batch_line}" =~ ^[0-9a-f]+$ ]] || return 1
+      __dybatpho_file_batch_ref+=("${__dybatpho_file_batch_line}")
+    done
+  done
+}
+
+#######################################
+# @description Pick the checksum command for an algorithm, falling back as
+#   `dybatpho::file_hash` does: the GNU `*sum` tools, then `md5`/`shasum`, then
+#   `openssl`.
+# @arg $1 string Name of the array receiving the command and its options
+# @arg $2 string Algorithm
+# @set The named array
+# @exitcode 1 No tool is installed
+# @internal
+#######################################
+function __dybatpho_file_hash_tool_into {
+  local -n __dybatpho_file_tool_ref="$1"
+  if dybatpho::is command "$2sum"; then
+    __dybatpho_file_tool_ref=("$2sum")
+  elif [[ "$2" == md5 ]] && dybatpho::is command md5; then
+    __dybatpho_file_tool_ref=(md5 -r) # kcov(skip)
+  elif [[ "$2" != md5 ]] && dybatpho::is command shasum; then
+    __dybatpho_file_tool_ref=(shasum -a "${2#sha}")
+  elif dybatpho::is command openssl; then
+    __dybatpho_file_tool_ref=(openssl dgst "-$2")
+  else
+    return 1 # kcov(skip)
+  fi
+}
+
+#######################################
+# @description Run one checksum process over a batch of files and keep one
+#   output line per file, in order. A name holding a newline is left out, for
+#   the caller to hash alone; a name starting with `-` is written `./-name`, so
+#   no tool reads it as an option. The command comes by the name of its array,
+#   never in the list of files: a file named `--` must not end that list and
+#   turn the names after it into a command.
+# @arg $1 string Name of the array receiving the lines
+# @arg $2 string Name of the array holding the checksum command
+# @arg $@ string The files
+# @set The named array
+# @exitcode 1 The command failed or gave another number of lines
+# @internal
+#######################################
+function __dybatpho_file_hash_batch_into {
+  local -n __dybatpho_file_lines_ref="$1" __dybatpho_file_lines_tool="$2"
+  shift 2
+  local -a __dybatpho_file_lines_args=()
+  local __dybatpho_file_lines_one __dybatpho_file_lines_out
+  local -i __dybatpho_file_lines_count=0
+  for __dybatpho_file_lines_one in "$@"; do
+    [[ "${__dybatpho_file_lines_one}" != *$'\n'* ]] || continue
+    [[ "${__dybatpho_file_lines_one}" != -* ]] || __dybatpho_file_lines_one="./${__dybatpho_file_lines_one}"
+    __dybatpho_file_lines_args+=("${__dybatpho_file_lines_one}")
+    __dybatpho_file_lines_count+=1
+  done
+  __dybatpho_file_lines_ref=()
+  ((__dybatpho_file_lines_count)) || return 0
+  __dybatpho_file_lines_out="$("${__dybatpho_file_lines_tool[@]}" \
+    ${__dybatpho_file_lines_args[@]+"${__dybatpho_file_lines_args[@]}"})" || return 1
+  mapfile -t __dybatpho_file_lines_ref <<< "${__dybatpho_file_lines_out}"
+  ((${#__dybatpho_file_lines_ref[@]} == __dybatpho_file_lines_count))
+}
+
+#######################################
 # @description Print the size of a file in bytes.
 # @example
 #   bytes="$(dybatpho::file_size "./release.tar.gz")"
@@ -1790,6 +1943,22 @@ function __dybatpho_file_dir_hash_into {
   __dybatpho_file_walk_into __dybatpho_file_hash_paths __dybatpho_file_hash_kinds "${__dybatpho_file_hash_tree}" \
     || dybatpho::die "Cannot read every entry under ${__dybatpho_file_hash_tree}"
   local -i __dybatpho_file_hash_at __dybatpho_file_hash_end=${#__dybatpho_file_hash_paths[@]}
+  # Every regular file is hashed first, by one checksum process per batch rather
+  # than one per file; the loop below takes their checksums in order.
+  local -a __dybatpho_file_hash_files=() __dybatpho_file_hash_sums=()
+  for ((__dybatpho_file_hash_at = 0; __dybatpho_file_hash_at < __dybatpho_file_hash_end; __dybatpho_file_hash_at++)); do
+    [[ "${__dybatpho_file_hash_kinds[__dybatpho_file_hash_at]}" != symlink &&
+      "${__dybatpho_file_hash_kinds[__dybatpho_file_hash_at]}" != directory ]] || continue
+    __dybatpho_file_hash_full="${__dybatpho_file_hash_tree}/${__dybatpho_file_hash_paths[__dybatpho_file_hash_at]}"
+    # Listing a file does not need to read it: one this process cannot read
+    # would otherwise hash as empty, and two trees that differ would match.
+    [[ -r "${__dybatpho_file_hash_full}" ]] || dybatpho::die "Cannot read ${__dybatpho_file_hash_full}"
+    __dybatpho_file_hash_files+=("${__dybatpho_file_hash_full}")
+  done
+  __dybatpho_file_hashes_into __dybatpho_file_hash_sums "${__dybatpho_file_hash_algorithm}" \
+    ${__dybatpho_file_hash_files[@]+"${__dybatpho_file_hash_files[@]}"} \
+    || dybatpho::die "Cannot hash the files under ${__dybatpho_file_hash_tree}"
+  local -i __dybatpho_file_hash_next=0
   for ((__dybatpho_file_hash_at = 0; __dybatpho_file_hash_at < __dybatpho_file_hash_end; __dybatpho_file_hash_at++)); do
     __dybatpho_file_hash_entry="${__dybatpho_file_hash_paths[__dybatpho_file_hash_at]}"
     __dybatpho_file_hash_full="${__dybatpho_file_hash_tree}/${__dybatpho_file_hash_entry}"
@@ -1805,11 +1974,7 @@ function __dybatpho_file_dir_hash_into {
       directory) __dybatpho_file_hash_kind="directory" ;;
       *)
         __dybatpho_file_hash_kind="file"
-        # Listing a file does not need to read it: one this process cannot read
-        # would otherwise hash as empty, and two trees that differ would match.
-        [[ -r "${__dybatpho_file_hash_full}" ]] || dybatpho::die "Cannot read ${__dybatpho_file_hash_full}"
-        __dybatpho_file_hash_payload="$(dybatpho::file_hash "${__dybatpho_file_hash_full}" \
-          "${__dybatpho_file_hash_algorithm}")" || dybatpho::die "Cannot hash ${__dybatpho_file_hash_full}"
+        __dybatpho_file_hash_payload="${__dybatpho_file_hash_sums[__dybatpho_file_hash_next++]}"
         ;;
     esac
     printf '%s\0%s\0%s\0' "${__dybatpho_file_hash_kind}" "${__dybatpho_file_hash_entry}" \

@@ -311,7 +311,7 @@ function dybatpho::cache_set {
   # of what the caller stored.
   local cache_dir
   __dybatpho_cache_dir_into cache_dir
-  dybatpho::ensure_dir "${cache_dir}" 700 > /dev/null || status=$?
+  dybatpho::ensure_dir --quiet "${cache_dir}" 700 || status=$?
   if ((status == 0)); then
     dybatpho::file_write_atomic "${path}" || status=$?
   fi

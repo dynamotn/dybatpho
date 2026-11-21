@@ -41,7 +41,7 @@ function __dybatpho_schedule_dir_into {
     __dybatpho_xdg_dir_into __dybatpho_schedule_dir_ref "${FUNCNAME[1]}" XDG_STATE_HOME ".local/state"
     __dybatpho_schedule_dir_ref+="/schedule"
   fi
-  dybatpho::ensure_dir "${__dybatpho_schedule_dir_ref}" > /dev/null
+  dybatpho::ensure_dir --quiet "${__dybatpho_schedule_dir_ref}"
 }
 
 #######################################

@@ -23,8 +23,8 @@ function _make_workspace {
   local -n workspace_ref="${target}"
 
   dybatpho::create_temp workspace_ref "/" "backup-demo"
-  dybatpho::ensure_dir "${workspace_ref}/config" > /dev/null
-  dybatpho::ensure_dir "${workspace_ref}/backups" > /dev/null
+  dybatpho::ensure_dir --quiet "${workspace_ref}/config"
+  dybatpho::ensure_dir --quiet "${workspace_ref}/backups"
   printf 'listen 8080\n' > "${workspace_ref}/config/server.conf"
   printf 'level = info\n' > "${workspace_ref}/config/logging.conf"
 }

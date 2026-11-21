@@ -202,6 +202,32 @@ function _append_git_commit {
   assert_failure
 }
 
+@test "the git helpers never read a caller's revision as an option" {
+  local repo_path out
+  repo_path="$(_new_git_repo_path)"
+  _create_git_repo "${repo_path}" main
+  out="${BATS_TEST_TMPDIR}/written"
+  # `git diff --output=<file>` would write that file: refused as an unknown commit.
+  run -1 dybatpho::git_changed_files "${repo_path}" "--output=${out}"
+  assert_output --partial "Unknown git commit"
+  assert_file_not_exist "${out}"
+  run -1 dybatpho::git_commit_short_hash "${repo_path}" --all
+  assert_output --partial "Unknown git commit"
+  run_traced -1 dybatpho::git_has_commit "${repo_path}" --all
+  run_traced -1 dybatpho::git_commit_count --soft "${repo_path}" --all
+  assert_output '0'
+  run_traced -1 dybatpho::git_upstream "${repo_path}" --all
+  run_traced -1 dybatpho::git_has_remote --all "${repo_path}"
+  run_traced -1 dybatpho::git_remote_url --all "${repo_path}"
+  (
+    unset GIT_DIR GIT_WORK_TREE
+    git -C "${repo_path}" tag v1.0.0
+  )
+  run_traced -1 dybatpho::git_latest_tag "${repo_path}" --delete
+  run_traced dybatpho::git_latest_tag "${repo_path}"
+  assert_output v1.0.0
+}
+
 @test "dybatpho::git_commits_between and dybatpho::git_commit_count inspect commit ranges" {
   local repo_path second_commit third_commit
   repo_path="$(_new_git_repo_path)"

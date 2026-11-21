@@ -219,6 +219,17 @@ function _demo_retry_until {
   ) &
   dybatpho::wait_until --timeout 10 --interval 0.2 -- test -e "${ready}" \
     && dybatpho::success "The other job is ready"
+  # Backing off with jitter, and a note after each failed try.
+  dybatpho::wait_until --timeout 2 --interval 1 --max-interval 1 --jitter --each _note_try -- test -e "${ready}" \
+    && dybatpho::success "Still ready"
+}
+
+# @description Note a failed try of `wait_until`, as its `--each` function.
+# @arg $1 number Tries so far
+function _note_try {
+  local tries
+  dybatpho::expect_args tries -- "$@"
+  dybatpho::debug "try ${tries} failed"
 }
 
 # --- try ------------------------------------------------------------------

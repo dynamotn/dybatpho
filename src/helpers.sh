@@ -1437,21 +1437,32 @@ function dybatpho::retry {
 #   past it, as Bash counts whole seconds, and no pause runs beyond that; `0` tries once
 # @option --interval <seconds> [default: 1] Pause between tries; a fraction is allowed
 # @option --max-interval <seconds> Double the pause after each try, up to this; whole seconds, as is the interval then
+# @option --jitter With `--max-interval`, add up to one interval of random delay to each pause, as `dybatpho::retry`
+#   does, still capped; so many waiters started together do not all try at once
+# @option --each <function> Run after every failed try with the number of tries so far; a failure of it ends the
+#   wait with its status
 # @exitcode 0 The command succeeded
 # @exitcode 124 The deadline passed first
+# @exitcode 128+N A trapped signal N interrupted a pause, and its handler returned
+# @exitcode other The status of the `--each` function when it failed
 # @tip The command runs in this shell, so a function sees and may change the caller's variables
 # @tip The pause is a background job, so `$!` no longer names a job started before the call; save it first
-# @tip A trapped signal ends the current pause, not the wait: a handler that should stop waiting exits, or makes
-#   the command succeed
 #######################################
 function dybatpho::wait_until {
-  # Prefixed: the command runs in this function's scope.
-  local __dybatpho_wait_timeout="" __dybatpho_wait_delay=1 __dybatpho_wait_max=""
+  # Prefixed: the command and the `--each` function run in this function's scope.
+  local __dybatpho_wait_timeout="" __dybatpho_wait_base=1 __dybatpho_wait_max="" __dybatpho_wait_jitter=false
+  local __dybatpho_wait_each=""
   while (($#)) && [[ "$1" != "--" ]]; do
+    if [[ "$1" == "--jitter" ]]; then
+      __dybatpho_wait_jitter=true
+      shift
+      continue
+    fi
     case "$1" in
       --timeout) __dybatpho_wait_timeout="${2-}" ;;
-      --interval) __dybatpho_wait_delay="${2-}" ;;
+      --interval) __dybatpho_wait_base="${2-}" ;;
       --max-interval) __dybatpho_wait_max="${2-}" ;;
+      --each) __dybatpho_wait_each="${2-}" ;;
       *) dybatpho::die "${FUNCNAME[0]}: Unknown option '$1'" ;;
     esac
     (($# >= 2)) || dybatpho::die "${FUNCNAME[0]}: $1 expects a value"
@@ -1459,31 +1470,54 @@ function dybatpho::wait_until {
   done
   (($# > 1)) || dybatpho::die "${FUNCNAME[0]}: Expected -- and a command"
   shift
-  __dybatpho_helpers_wait_check "${FUNCNAME[0]}" "${__dybatpho_wait_timeout}" "${__dybatpho_wait_delay}" \
-    "${__dybatpho_wait_max}"
-  if [[ -n "${__dybatpho_wait_max}" ]]; then
-    __dybatpho_wait_delay=$((10#${__dybatpho_wait_delay}))
-    __dybatpho_wait_max=$((10#${__dybatpho_wait_max}))
-  fi
+  __dybatpho_helpers_wait_check "${FUNCNAME[0]}" "${__dybatpho_wait_timeout}" "${__dybatpho_wait_base}" \
+    "${__dybatpho_wait_max}" "${__dybatpho_wait_jitter}" "${__dybatpho_wait_each}"
 
-  local __dybatpho_wait_start="${SECONDS}" __dybatpho_wait_left __dybatpho_wait_pid __dybatpho_wait_whole
+  local __dybatpho_wait_start="${SECONDS}" __dybatpho_wait_left __dybatpho_wait_whole
+  local __dybatpho_wait_delay="${__dybatpho_wait_base}" __dybatpho_wait_status
+  local -i __dybatpho_wait_try=0
   while :; do
     "$@" && return 0
+    __dybatpho_wait_try+=1
+    if [[ -n "${__dybatpho_wait_each}" ]]; then
+      __dybatpho_wait_status=0
+      "${__dybatpho_wait_each}" "${__dybatpho_wait_try}" || __dybatpho_wait_status=$?
+      ((__dybatpho_wait_status == 0)) || return "${__dybatpho_wait_status}"
+    fi
     # `SECONDS` counts whole seconds, and its first tick may come at once: the
     # wait ends once more whole seconds than the timeout have passed, between
     # the timeout and a second past it, never before the timeout.
     __dybatpho_wait_left=$((10#${__dybatpho_wait_timeout} - (SECONDS - __dybatpho_wait_start) + 1))
     ((10#${__dybatpho_wait_timeout} > 0 && __dybatpho_wait_left > 0)) || return 124
-    # No pause runs past that: a longer one is cut to what is left.
+    # Backing off follows the policy `retry` uses: double from the interval, cap, then jitter.
+    [[ -z "${__dybatpho_wait_max}" ]] \
+      || __dybatpho_helpers_backoff_into __dybatpho_wait_delay "${__dybatpho_wait_try}" \
+        "${__dybatpho_wait_base}" "${__dybatpho_wait_max}" "${__dybatpho_wait_jitter}"
+    # No pause runs past the deadline: a longer one is cut to what is left.
     __dybatpho_wait_whole="${__dybatpho_wait_delay%%.*}"
     ((10#${__dybatpho_wait_whole:-0} < __dybatpho_wait_left)) || __dybatpho_wait_delay="${__dybatpho_wait_left}"
-    sleep "${__dybatpho_wait_delay}" &
-    __dybatpho_wait_pid=$!
-    wait "${__dybatpho_wait_pid}" 2> /dev/null || kill "${__dybatpho_wait_pid}" 2> /dev/null || true
-    [[ -n "${__dybatpho_wait_max}" ]] || continue
-    __dybatpho_wait_delay=$((10#${__dybatpho_wait_delay} * 2))
-    ((10#${__dybatpho_wait_delay} <= 10#${__dybatpho_wait_max})) || __dybatpho_wait_delay="${__dybatpho_wait_max}"
+    __dybatpho_helpers_wait_pause "${__dybatpho_wait_delay}" || return
   done
+}
+
+#######################################
+# @description Sleep in the background and wait for it, so a signal the script
+#   traps is answered at once. A status above 128 while the sleep still runs
+#   means a trapped signal ended the wait rather than the pause.
+# @arg $1 number Seconds, a fraction allowed
+# @exitcode 0 The pause ran its course
+# @exitcode 128+N A trapped signal N interrupted it
+# @internal
+#######################################
+function __dybatpho_helpers_wait_pause {
+  local pid status=0
+  sleep "$1" &
+  pid=$!
+  wait "${pid}" 2> /dev/null || status=$?
+  ((status > 128)) && kill -0 "${pid}" 2> /dev/null || return 0
+  kill "${pid}" 2> /dev/null || true
+  wait "${pid}" 2> /dev/null || true
+  return "${status}"
 }
 
 #######################################
@@ -1492,12 +1526,17 @@ function dybatpho::wait_until {
 # @arg $2 string Timeout
 # @arg $3 string Interval
 # @arg $4 string Largest interval, or empty
-# @exitcode 1 Stop the script on a value that is not a number of seconds
+# @arg $5 bool Whether `--jitter` was given
+# @arg $6 string The `--each` function, or empty
+# @exitcode 1 Stop the script on a value that is not a number of seconds, `--jitter` without `--max-interval`, or
+#   an `--each` that names no function or command
 # @internal
 #######################################
 function __dybatpho_helpers_wait_check {
   [[ "$2" =~ ^[0-9]{1,9}$ ]] || dybatpho::die "$1: --timeout must be whole seconds, got '$2'"
+  [[ -z "$6" ]] || dybatpho::is command "$6" || dybatpho::die "$1: --each names no function or command: '$6'"
   if [[ -z "$4" ]]; then
+    [[ "$5" == false ]] || dybatpho::die "$1: --jitter needs --max-interval"
     [[ "$3" =~ ^([0-9]{1,9}(\.[0-9]+)?|\.[0-9]+)$ ]] || dybatpho::die "$1: --interval must be seconds, got '$3'"
     return 0
   fi

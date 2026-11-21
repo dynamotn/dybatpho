@@ -221,6 +221,8 @@ function _demo_file_lines {
   local grep
   grep=$(grep -cxF 'export EDITOR=nvim' "${rc}")
   dybatpho::info "EDITOR line count after two calls: ${grep}"
+  # --mkdir creates the directory of a file not there yet.
+  dybatpho::file_ensure_line --mkdir "${WORKDIR}/profile.d/editor.sh" 'export EDITOR=nvim'
 
   dybatpho::file_remove_line "${rc}" 'export EDITOR=nvim'
   dybatpho::file_remove_line "${rc}" 'export EDITOR=nvim'

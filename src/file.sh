@@ -1001,21 +1001,25 @@ function __dybatpho_file_rewrite {
 #   { "debug": false }
 #   EOF
 #
-# @arg $1 string Destination file path
+# @arg $1 string? `--mkdir` to create the destination's directory when it is missing
+# @arg $2 string Destination file path
 # @env DYBATPHO_DRY_RUN string When true-like, report the write instead of performing it
 # @env DYBATPHO_FILE_FOLLOW_SYMLINKS string [default: true] When true-like, write through a symlink rather than
 #   replacing it
-# @exitcode 1 The destination directory is missing or the write fails
+# @exitcode 1 The destination directory is missing (without `--mkdir`) or the write fails
 # @tip The destination keeps its mode, and its owner when the process may set it
 #######################################
 function dybatpho::file_write_atomic {
-  local path directory
+  local mkdir=false
+  if [[ "${1-}" == "--mkdir" ]]; then
+    mkdir=true
+    shift
+  fi
+  local path
   dybatpho::expect_args path -- "$@"
   [[ -n "${path}" ]] || dybatpho::die "${FUNCNAME[0]}: Path must not be empty"
   __dybatpho_file_resolve_into path "${path}" "${FUNCNAME[0]}"
-  directory="$(dybatpho::path_dirname "${path}")"
-  dybatpho::is dir "${directory}" \
-    || dybatpho::die "${FUNCNAME[0]}: Directory doesn't exist: ${directory}"
+  __dybatpho_file_need_dir "${FUNCNAME[0]}" "${path}" "${mkdir}"
 
   if dybatpho::is true "${DYBATPHO_DRY_RUN:-${DRY_RUN:-}}"; then
     # Drain standard input so that the process feeding this helper is not
@@ -1028,6 +1032,29 @@ function dybatpho::file_write_atomic {
   __dybatpho_file_rewrite "${FUNCNAME[0]}" "${path}" \
     "Cannot write staging file for ${path}" __dybatpho_file_produce_stdin
   dybatpho::debug "Wrote ${path}"
+}
+
+#######################################
+# @description Check that the directory a writer writes into exists, or create
+#   it when the caller asked with `--mkdir`. It runs before the dry-run branch,
+#   so a dry run fails where the real run would, and reports the directory it
+#   would create rather than creating it.
+# @arg $1 string Public function name, for messages
+# @arg $2 string Destination file path
+# @arg $3 bool Whether to create a missing directory
+# @exitcode 1 Stop the script when the directory is missing and may not be created, or cannot be
+# @internal
+#######################################
+function __dybatpho_file_need_dir {
+  local directory
+  directory="$(dybatpho::path_dirname "$2")"
+  dybatpho::is dir "${directory}" && return 0
+  [[ "$3" == true ]] || dybatpho::die "$1: Directory doesn't exist: ${directory}"
+  if dybatpho::is true "${DYBATPHO_DRY_RUN:-${DRY_RUN:-}}"; then
+    dybatpho::dry_run mkdir -p -- "${directory}"
+  else
+    mkdir -p -- "${directory}" || dybatpho::die "$1: Cannot create ${directory}"
+  fi
 }
 
 #######################################
@@ -1055,23 +1082,13 @@ function dybatpho::file_write_if_changed {
     mkdir=true
     shift
   fi
-  local path directory staging
+  local path staging
   dybatpho::expect_args path -- "$@"
   [[ -n "${path}" ]] || dybatpho::die "${FUNCNAME[0]}: Path must not be empty"
   __dybatpho_file_resolve_into path "${path}" "${FUNCNAME[0]}"
-  directory="$(dybatpho::path_dirname "${path}")"
   local dry=false
   ! dybatpho::is true "${DYBATPHO_DRY_RUN:-${DRY_RUN:-}}" || dry=true
-
-  # Checked before the dry run too, so a dry run fails where the real one would.
-  if ! dybatpho::is dir "${directory}"; then
-    [[ "${mkdir}" == true ]] || dybatpho::die "${FUNCNAME[0]}: Directory doesn't exist: ${directory}"
-    if [[ "${dry}" == true ]]; then
-      dybatpho::dry_run mkdir -p -- "${directory}"
-    else
-      mkdir -p -- "${directory}" || dybatpho::die "${FUNCNAME[0]}: Cannot create ${directory}"
-    fi
-  fi
+  __dybatpho_file_need_dir "${FUNCNAME[0]}" "${path}" "${mkdir}"
   [[ ! -d "${path}" ]] || dybatpho::die "${FUNCNAME[0]}: Not a file: ${path}"
   if [[ "${dry}" == true ]]; then
     # Compared as the real run compares, so a dry run reports 9 for content already there.
@@ -1187,22 +1204,26 @@ function __dybatpho_file_produce_sed {
 # @example
 #   dybatpho::file_ensure_line "${HOME}/.bashrc" 'export EDITOR=nvim'
 #
-# @arg $1 string File path, created when it does not exist
-# @arg $2 string Exact line to guarantee
+# @arg $1 string? `--mkdir` to create the file's directory when it is missing
+# @arg $2 string File path, created when it does not exist
+# @arg $3 string Exact line to guarantee
 # @env DYBATPHO_DRY_RUN string When true-like, report the change instead of performing it
 # @env DYBATPHO_FILE_FOLLOW_SYMLINKS string [default: true] When true-like, write through a symlink rather than
 #   replacing it
-# @exitcode 1 The parent directory is missing or the write fails
+# @exitcode 1 The parent directory is missing (without `--mkdir`) or the write fails
 # @tip The comparison is an exact whole-line match, not a substring or pattern
 #######################################
 function dybatpho::file_ensure_line {
-  local path line directory
+  local mkdir=false
+  if [[ "${1-}" == "--mkdir" ]]; then
+    mkdir=true
+    shift
+  fi
+  local path line
   dybatpho::expect_args path line -- "$@"
   [[ -n "${path}" ]] || dybatpho::die "${FUNCNAME[0]}: Path must not be empty"
   __dybatpho_file_resolve_into path "${path}" "${FUNCNAME[0]}"
-  directory="$(dybatpho::path_dirname "${path}")"
-  dybatpho::is dir "${directory}" \
-    || dybatpho::die "${FUNCNAME[0]}: Directory doesn't exist: ${directory}"
+  __dybatpho_file_need_dir "${FUNCNAME[0]}" "${path}" "${mkdir}"
 
   if dybatpho::is file "${path}" && grep -qxF -- "${line}" "${path}"; then
     dybatpho::debug "Line already present in ${path}"

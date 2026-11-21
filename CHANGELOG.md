@@ -13,6 +13,11 @@ Older releases are archived by major version: [5.x](docs/changelog/CHANGELOG-5.x
 
 ### Added
 
+- **`file` — hash many files at once with `dybatpho::file_hashes`**, which
+  fills an associative array with each file's checksum using one checksum
+  process per batch instead of one per file. `dybatpho::dir_hash` hashes its
+  files the same way, so a tree of a thousand files takes a fraction of a
+  second rather than several.
 - **`file` — `dybatpho::file_write_atomic --mkdir` and
   `dybatpho::file_ensure_line --mkdir` create a missing parent directory**, as
   `file_write_if_changed --mkdir` does; a dry run reports the directory and

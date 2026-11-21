@@ -728,6 +728,68 @@ EOF
   assert_equal "${#sha512}" "128"
 }
 
+@test "dybatpho::file_hashes gives each file the checksum file_hash gives it, in one process per batch" {
+  local dir="${BATS_TEST_TMPDIR}/many" name algorithm
+  mkdir -p "${dir}"
+  local -a names=("plain" "with space" "-dash" $'new\nline' 'back\slash')
+  for name in "${names[@]}"; do
+    printf '%s\n' "${name}" > "${dir}/${name}"
+  done
+  local -A sums=()
+  for algorithm in md5 sha1 sha256 sha512; do
+    (
+      cd "${dir}" || exit 1
+      dybatpho::file_hashes sums --algorithm "${algorithm}" -- "${names[@]}"
+      assert_equal "${#sums[@]}" "${#names[@]}"
+      for name in "${names[@]}"; do
+        assert_equal "${sums[${name}]}" "$(dybatpho::file_hash "${name}" "${algorithm}")"
+      done
+    )
+  done
+  # Past one batch of 256: every file still gets its own checksum.
+  local -a lots=()
+  for ((i = 0; i < 300; i++)); do
+    printf '%s\n' "${i}" > "${dir}/n${i}"
+    lots+=("${dir}/n${i}")
+  done
+  dybatpho::file_hashes sums -- "${lots[@]}"
+  assert_equal "${#sums[@]}" 300
+  local first="${dir}/n0" last="${dir}/n299"
+  assert_equal "${sums[${last}]}" "$(dybatpho::file_hash "${last}")"
+  assert_equal "${sums[${first}]}" "$(dybatpho::file_hash "${first}")"
+  # No file: an empty array.
+  sums=([stale]=x)
+  dybatpho::file_hashes sums --
+  assert_equal "${#sums[@]}" 0
+}
+
+@test "dybatpho::file_hashes hashes a file named -- like any other, running nothing else" {
+  local dir="${BATS_TEST_TMPDIR}/dashes" marker="${BATS_TEST_TMPDIR}/ran"
+  mkdir -p "${dir}"
+  # Were `--` to end the list of files, `bash payload` after it would run.
+  printf 'touch "%s"\n' "${marker}" > "${dir}/payload"
+  printf 'x\n' > "${dir}/--"
+  printf 'y\n' > "${dir}/bash"
+  local -A sums=()
+  local dashes="--"
+  cd "${dir}"
+  dybatpho::file_hashes sums -- "${dashes}" bash payload
+  assert_file_not_exist "${marker}"
+  assert_equal "${#sums[@]}" 3
+  assert_equal "${sums[${dashes}]}" "$(dybatpho::file_hash "./${dashes}")"
+}
+
+@test "dybatpho::file_hashes refuses a missing file, an unknown algorithm and a bad name" {
+  local -A sums=()
+  run -1 dybatpho::file_hashes sums -- "${BATS_TEST_TMPDIR}/missing"
+  assert_output --partial "Cannot read"
+  run -1 dybatpho::file_hashes sums --algorithm sha3 -- "${BATS_TEST_TMPDIR}"
+  assert_output --partial "Unknown algorithm"
+  run -1 dybatpho::file_hashes __dybatpho_sums -- "${BATS_TEST_TMPDIR}"
+  # shellcheck disable=SC2016 # a name that would run a command if expanded
+  run -1 dybatpho::file_hashes 'x[$(id)]' -- "${BATS_TEST_TMPDIR}"
+}
+
 @test "dybatpho::file_hash accepts an uppercase algorithm and rejects an unknown one" {
   local target="${BATS_TEST_TMPDIR}/payload2"
   printf 'hello\n' > "${target}"

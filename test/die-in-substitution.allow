@@ -110,3 +110,4 @@ src/semver.sh	dybatpho::semver_max	dybatpho::semver_sort	an empty result is refu
 src/cli.sh	dybatpho::cli_apply_verbosity	dybatpho::cli_verbosity_level	the count is checked in the caller's shell first, and the base level only picks a rung
 src/db.sh	dybatpho::db_migrate	dybatpho::db_value	group_concat yields one row of one column, so the several-rows and several-columns stops cannot fire; a missing sqlite3 stopped the call before, outside the substitution
 src/db.sh	dybatpho::db_migrate	__dybatpho_db_run	its parameters are built here and valid, and a missing sqlite3 stopped the call before, outside the substitution
+src/file.sh	__dybatpho_file_hashes_into	dybatpho::file_hash	hashes a file every caller checked readable, with an algorithm they validated; a failure returns 1

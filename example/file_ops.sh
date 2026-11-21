@@ -6,7 +6,8 @@
 #   path_normalize, path_is_abs, path_has_ext, path_change_ext, path_relative, path_resolve, path_is_inside,
 #   xdg_config_dir, xdg_cache_dir,
 #   xdg_data_dir, xdg_state_dir, xdg_runtime_dir, create_temp_dir, file_mtime, dir_size, dir_hash, file_is_binary,
-#   file_write_atomic, file_write_if_changed, file_replace, file_ensure_line, file_remove_line, file_hash, file_size,
+#   file_write_atomic, file_write_if_changed, file_replace, file_ensure_line, file_remove_line, file_hash,
+#   file_hashes, file_size,
 #   file_age_seconds, file_backup, find_up, ensure_dir, and temp cleanup behavior
 SCRIPTDIR="$(dirname "${BASH_SOURCE[0]}")"
 # shellcheck source=init.sh
@@ -245,6 +246,10 @@ function _demo_file_metadata {
   local file_hash_2
   file_hash_2=$(dybatpho::file_hash "${payload}")
   dybatpho::info "SHA-256 : ${file_hash_2}"
+  # Several files in one checksum process, keyed by name.
+  local -A sums=()
+  dybatpho::file_hashes sums --algorithm sha1 -- "${payload}"
+  dybatpho::info "SHA-1   : ${sums[${payload}]}"
   local file_hash
   file_hash=$(dybatpho::file_hash "${payload}" md5)
   dybatpho::info "MD5     : ${file_hash}"

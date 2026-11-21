@@ -49,6 +49,7 @@ the privilege to set it. These helpers honor `DYBATPHO_DRY_RUN`.
 - [`dybatpho::file_ensure_line`](#dybatphofile_ensure_line) — Append a line to a file unless the exact line is already there. Running it again changes nothing, which makes it safe for scripts that maintain a dotfile across repeated runs.
 - [`dybatpho::file_remove_line`](#dybatphofile_remove_line) — Remove every occurrence of an exact line from a file. A file that never contained the line, or that does not exist, is left as is and reported as success: the line is absent either way.
 - [`dybatpho::file_hash`](#dybatphofile_hash) — Print the checksum of a file.
+- [`dybatpho::file_hashes`](#dybatphofile_hashes) — Hash several files with one checksum process instead of one per file, setting each file's checksum in an associative array keyed by the name as given. Each checksum is the one `dybatpho::file_hash` gives.
 - [`dybatpho::file_size`](#dybatphofile_size) — Print the size of a file in bytes.
 - [`dybatpho::file_age_seconds`](#dybatphofile_age_seconds) — Print how many seconds have passed since a file was last modified.
 - [`dybatpho::file_backup`](#dybatphofile_backup) — Copy a file next to itself under a timestamped name and print the copy's path, so that a caller can undo a change it is about to make.
@@ -648,6 +649,38 @@ dybatpho::file_hash "./release.tar.gz" sha512
 **🚦 Exit codes**
 
 - `1`: The file is missing, the algorithm is unknown, or no checksum tool is installed
+
+---
+
+### `dybatpho::file_hashes`
+
+Hash several files with one checksum process instead of one per
+file, setting each file's checksum in an associative array keyed by the
+name as given. Each checksum is the one `dybatpho::file_hash` gives.
+
+**🧪 Example**
+
+```bash
+local -A sums=()
+dybatpho::file_hashes sums -- ./dist/*.tar.gz
+for name in "${!sums[@]}"; do printf '%s  %s\n' "${sums[${name}]}" "${name}"; done
+
+```
+
+**🧾 Arguments**
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `$1` | string | Name of the associative array receiving the checksums; it is emptied first |
+| `$@` | string | `--algorithm <name>` (`md5`, `sha1`, `sha256` by default, or `sha512`), then `--` and the files |
+
+**🧩 Variable sets**
+
+- **`The`** (named): associative array
+
+**🚦 Exit codes**
+
+- `1`: Stop the script when a file is missing or cannot be read, the algorithm is unknown, or no checksum tool answers
 
 ---
 

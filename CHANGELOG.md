@@ -13,6 +13,11 @@ Older releases are archived by major version: [5.x](docs/changelog/CHANGELOG-5.x
 
 ### Added
 
+- **`helpers` — `dybatpho::wait_until --jitter` and `--each <function>`**:
+  backing off now follows the policy `retry` uses, with optional jitter so many
+  waiters do not try at once; `--each` runs after every failed try and can end
+  the wait with its own status; and a trapped signal that interrupts a pause
+  ends the wait with 128+N.
 - **`file` — hash many files at once with `dybatpho::file_hashes`**, which
   fills an associative array with each file's checksum using one checksum
   process per batch instead of one per file. `dybatpho::dir_hash` hashes its

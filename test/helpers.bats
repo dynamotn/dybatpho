@@ -751,12 +751,62 @@ _test_retry() {
   assert_equal "${tries}" 1
 }
 
+@test "dybatpho::wait_until runs --each after every failed try, and stops on its failure" {
+  local tries=0 seen=""
+  _never() {
+    tries=$((tries + 1))
+    return 1
+  }
+  _note() { seen+="$1 "; }
+  local status=0
+  dybatpho::wait_until --timeout 1 --interval 0.2 --each _note -- _never || status=$?
+  assert_equal "${status}" 124
+  [[ "${seen}" == "1 2 "* ]]
+  _give_up() { (($1 < 2)) || return 7; }
+  status=0
+  tries=0
+  dybatpho::wait_until --timeout 30 --interval 0.1 --each _give_up -- _never || status=$?
+  assert_equal "${status}" 7
+  assert_equal "${tries}" 2
+}
+
+@test "dybatpho::wait_until backs off with --jitter, capped, as retry does" {
+  local tries=0 start="${SECONDS}" status=0
+  _count_jitter() {
+    tries=$((tries + 1))
+    return 1
+  }
+  dybatpho::wait_until --timeout 3 --interval 1 --max-interval 1 --jitter -- _count_jitter || status=$?
+  assert_equal "${status}" 124
+  # Each pause is 1 second, plus up to 1 of jitter, capped at the 1 of --max-interval.
+  ((tries >= 2 && tries <= 5))
+  ((SECONDS - start <= 5))
+}
+
+@test "dybatpho::wait_until answers 128+N when a trapped signal interrupts a pause" {
+  local script="${BATS_TEST_TMPDIR}/interrupted.sh"
+  cat > "${script}" << 'SCRIPT'
+. "${1}/init.sh"
+trap 'printf "handled\n"' USR1
+( sleep 1; kill -s USR1 "$$" ) &
+SECONDS=0
+status=0
+dybatpho::wait_until --timeout 30 --interval 10 -- false || status=$?
+printf 'status=%s fast=%s\n' "${status}" "$((SECONDS < 5))"
+SCRIPT
+  run bash "${script}" "${DYBATPHO_DIR}"
+  assert_success
+  assert_line "handled"
+  assert_line "status=$((128 + $(kill -l USR1))) fast=1"
+}
+
 @test "dybatpho::wait_until refuses options it does not know or cannot use" {
   local -a bad
   local args
   for args in "--timeout x -- true" "--timeout 1 --interval abc -- true" "--timeout 1 --bogus 2 -- true" \
     "--timeout 1" "--timeout 1 --" "--timeout 1 --interval 0.5 --max-interval 4 -- true" \
-    "--timeout 1 --interval 1 --max-interval 08 -- true" "--interval" "-- true"; do
+    "--timeout 1 --interval 1 --max-interval 08 -- true" "--interval" "-- true" \
+    "--timeout 1 --jitter -- true" "--timeout 1 --each no_such_function_here -- true" "--timeout 1 --each"; do
     read -r -a bad <<< "${args}"
     run -1 dybatpho::wait_until "${bad[@]}"
   done

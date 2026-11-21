@@ -176,7 +176,6 @@ dybatpho::is true "${DEBUG_BREAK:-false}" && dybatpho::breakpoint
 
 - The command runs in this shell, so a function sees and may change the caller's variables
 - The pause is a background job, so `$!` no longer names a job started before the call; save it first
-- A trapped signal ends the current pause, not the wait: a handler that should stop waiting exits, or makes the command succeed
 
 **[`dybatpho::breakpoint`](#dybatphobreakpoint)**
 
@@ -673,6 +672,8 @@ dybatpho::wait_until --timeout 300 --interval 1 --max-interval 10 -- lease_is_fr
 | **--timeout \<seconds\>** | Whole seconds to keep trying; required. The wait ends between this and one second past it, as Bash counts whole seconds, and no pause runs beyond that; `0` tries once |
 | **--interval \<seconds\>** | [default: 1] Pause between tries; a fraction is allowed |
 | **--max-interval \<seconds\>** | Double the pause after each try, up to this; whole seconds, as is the interval then |
+| **--jitter** | With `--max-interval`, add up to one interval of random delay to each pause, as `dybatpho::retry` does, still capped; so many waiters started together do not all try at once |
+| **--each \<function\>** | Run after every failed try with the number of tries so far; a failure of it ends the wait with its status |
 
 **🧾 Arguments**
 
@@ -684,6 +685,8 @@ dybatpho::wait_until --timeout 300 --interval 1 --max-interval 10 -- lease_is_fr
 
 - `0`: The command succeeded
 - `124`: The deadline passed first
+- `128+N`: A trapped signal N interrupted a pause, and its handler returned
+- `other`: The status of the `--each` function when it failed
 
 ---
 

@@ -238,7 +238,7 @@ _deploy prod "${DEPLOY_TOKEN:-}"
 
 - **FR-041**: `dybatpho::retry_until --quiet` MUST retry exactly as without the option, and print neither the retry banner nor the final warning.
 
-- **FR-042**: `dybatpho::wait_until --timeout <s> [--interval <s>] [--max-interval <s>] -- <command>` MUST run the command until it succeeds and return 0, or return 124 once the deadline passes -- never before the timeout, and within a second past it, `SECONDS` counting whole seconds; a timeout of 0 tries once -- printing nothing; it MUST pause between tries in a background `sleep` it waits for, double the pause up to `--max-interval` when given, and never pause past the deadline, with or without `--max-interval`, and stop the script on an unknown option, a missing value, a missing command, or a timing that is not seconds (whole seconds above 0 when backing off).
+- **FR-042**: `dybatpho::wait_until --timeout <s> [--interval <s>] [--max-interval <s>] -- <command>` MUST run the command until it succeeds and return 0, or return 124 once the deadline passes -- never before the timeout, and within a second past it, `SECONDS` counting whole seconds; a timeout of 0 tries once -- printing nothing; it MUST pause between tries in a background `sleep` it waits for, double the pause up to `--max-interval` when given, and never pause past the deadline, with or without `--max-interval`, back off by the policy `retry` uses (`__dybatpho_helpers_backoff_into`), add jitter on `--jitter` (which needs `--max-interval`), run an `--each` function with the try count after every failed try and return its status when it fails, and return 128+N when a trapped signal N interrupts a pause, and stop the script on an unknown option, a missing value, a missing command, or a timing that is not seconds (whole seconds above 0 when backing off).
 
 ### Key Entities *(include if feature involves data)*
 
@@ -319,6 +319,7 @@ _deploy prod "${DEPLOY_TOKEN:-}"
 
 - **IT-044**: Poll a failing command with `retry_until --quiet` and see it fail with nothing on stderr, while the same poll without the option warns.
 
+- **IT-046**: See `--each` run after every failed try with the count and end the wait with its own status; back off with `--jitter` and a cap and stay within the deadline; get 128+N when a trapped USR1 interrupts a ten-second pause, within seconds; see `--jitter` without `--max-interval` and an `--each` naming nothing refused.
 - **IT-045**: Wait for a file another job creates after a second and see 0 with nothing printed; wait on `false` for one second and see 124 within four; back off from 1 to 2 seconds within a four-second deadline and see three to five tries; see unknown options, missing values or commands and bad timings refused.
 
 ## Acceptance Criteria *(mandatory)*

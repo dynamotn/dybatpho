@@ -119,6 +119,11 @@ Older releases are archived by major version: [5.x](docs/changelog/CHANGELOG-5.x
   now needs `jq` as well, and loads the `json` module on demand. Comments in a
   TOML file are not kept, and a TOML file holding a date, a time, `inf` or
   `nan` is refused rather than having those values changed.
+- **`git` — a revision, branch or tag pattern starting with `-` never reaches
+  git.** The `git_*` helpers that resolve a commit refuse it as an unknown
+  commit, and `git_has_commit`, `git_commit_count --soft`, `git_upstream` and
+  `git_latest_tag` answer 1, so a value such as `--output=<file>` read from a
+  file is never taken as an option, on any Git version.
 - `scripts/release.sh` now pushes the branch and the tag to every git remote and creates the release on each one's forge, so a repository mirrored on GitLab and GitHub is published on both. `--remote` takes a comma-separated list and defaults to all remotes instead of `origin`.
 
 ## [7.2.1] - 2026-11-19

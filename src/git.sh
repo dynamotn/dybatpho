@@ -64,6 +64,10 @@ function __dybatpho_git_expect_repo {
 function __dybatpho_git_resolve_commit {
   local repo_path commitish
   dybatpho::expect_args repo_path commitish -- "$@"
+  # A revision from a caller is never read as an option: `--output=<file>`
+  # given to a later `git diff` would write that file. `--end-of-options`
+  # would say the same, but `rev-parse` takes it only from Git 2.30.
+  [[ "${commitish}" != -* ]] || dybatpho::die "Unknown git commit: ${commitish}"
   __dybatpho_git "${repo_path}" rev-parse --verify --quiet "${commitish}^{commit}" 2> /dev/null \
     || dybatpho::die "Unknown git commit: ${commitish}"
 }
@@ -251,6 +255,8 @@ function dybatpho::git_has_commit {
   local repo_path
   repo_path="${1:-.}"
   __dybatpho_git_expect_repo "${repo_path}"
+  # Never read as an option: see `__dybatpho_git_resolve_commit`.
+  [[ "${2:-HEAD}" != -* ]] || return 1
   __dybatpho_git "${repo_path}" rev-parse --verify --quiet "${2:-HEAD}^{commit}" &> /dev/null
 }
 
@@ -295,7 +301,9 @@ function dybatpho::git_commit_count {
   if [[ "${soft}" == true ]]; then
     local ref
     for ref in "${base_ref}" "${head_ref}"; do
-      __dybatpho_git "${repo_path}" rev-parse --verify --quiet "${ref}^{commit}" &> /dev/null && continue
+      [[ "${ref}" == -* ]] \
+        || ! __dybatpho_git "${repo_path}" rev-parse --verify --quiet "${ref}^{commit}" &> /dev/null \
+        || continue
       printf '0\n'
       return 1
     done
@@ -332,6 +340,8 @@ function dybatpho::git_remote_url {
   local repo_path
   repo_path="${2:-.}"
   __dybatpho_git_expect_repo "${repo_path}"
+  # No remote name starts with `-`; never read as an option.
+  [[ "${remote_name}" != -* ]] || return 1
   __dybatpho_git "${repo_path}" remote get-url "${remote_name}"
 }
 
@@ -347,6 +357,8 @@ function dybatpho::git_has_remote {
   local repo_path
   repo_path="${2:-.}"
   __dybatpho_git_expect_repo "${repo_path}"
+  # No remote name starts with `-`; never read as an option.
+  [[ "${remote_name}" != -* ]] || return 1
   __dybatpho_git "${repo_path}" remote get-url "${remote_name}" &> /dev/null
 }
 
@@ -425,6 +437,8 @@ function dybatpho::git_latest_tag {
   repo_path="${1:-.}"
   __dybatpho_git_expect_repo "${repo_path}"
   pattern="${2:-*}"
+  # No tag name starts with `-`, and `git tag` would read such a pattern as an option.
+  [[ "${pattern}" != -* ]] || return 1
   local git_tags
   # Without a `versionsort.suffix`, `v:refname` ranks `v1.0.0-rc.1` above
   # `v1.0.0`; with `-` as one, a pre-release sorts below its release.
@@ -499,6 +513,8 @@ function dybatpho::git_upstream {
   repo_path="${1:-.}"
   __dybatpho_git_expect_repo "${repo_path}"
   branch_name="${2-}"
+  # No branch name starts with `-`; never read as an option.
+  [[ "${branch_name}" != -* ]] || return 1
   __dybatpho_git "${repo_path}" rev-parse --abbrev-ref --symbolic-full-name \
     "${branch_name}@{upstream}" 2> /dev/null || return 1
 }

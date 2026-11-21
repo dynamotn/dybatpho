@@ -13,6 +13,10 @@ Older releases are archived by major version: [5.x](docs/changelog/CHANGELOG-5.x
 
 ### Added
 
+- **`file` — `dybatpho::file_write_atomic --mkdir` and
+  `dybatpho::file_ensure_line --mkdir` create a missing parent directory**, as
+  `file_write_if_changed --mkdir` does; a dry run reports the directory and
+  creates nothing.
 - **`process` — take over signals for a block of code with
   `dybatpho::signals_capture`, `dybatpho::signals_restore` and
   `dybatpho::signals_raise`.** While the block runs, a handler of its own runs

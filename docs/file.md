@@ -462,9 +462,10 @@ EOF
 
 **🧾 Arguments**
 
-| Name | Type | Description |
-| --- | --- | --- |
-| `$1` | string | Destination file path |
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `$1` | string | no |  | `--mkdir` to create the destination's directory when it is missing |
+| `$2` | string | yes |  | Destination file path |
 
 **🌍 Environment variables**
 
@@ -475,7 +476,7 @@ EOF
 
 **🚦 Exit codes**
 
-- `1`: The destination directory is missing or the write fails
+- `1`: The destination directory is missing (without `--mkdir`) or the write fails
 
 ---
 
@@ -569,10 +570,11 @@ dybatpho::file_ensure_line "${HOME}/.bashrc" 'export EDITOR=nvim'
 
 **🧾 Arguments**
 
-| Name | Type | Description |
-| --- | --- | --- |
-| `$1` | string | File path, created when it does not exist |
-| `$2` | string | Exact line to guarantee |
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `$1` | string | no |  | `--mkdir` to create the file's directory when it is missing |
+| `$2` | string | yes |  | File path, created when it does not exist |
+| `$3` | string | yes |  | Exact line to guarantee |
 
 **🌍 Environment variables**
 
@@ -583,7 +585,7 @@ dybatpho::file_ensure_line "${HOME}/.bashrc" 'export EDITOR=nvim'
 
 **🚦 Exit codes**
 
-- `1`: The parent directory is missing or the write fails
+- `1`: The parent directory is missing (without `--mkdir`) or the write fails
 
 ---
 

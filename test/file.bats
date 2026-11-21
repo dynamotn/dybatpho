@@ -649,6 +649,24 @@ EOF
   run ! dybatpho::file_replace "${BATS_TEST_TMPDIR}/absent" 'a' 'b'
 }
 
+@test "file_write_atomic and file_ensure_line create a missing directory only with --mkdir" {
+  local atomic="${BATS_TEST_TMPDIR}/a/b/atomic.conf" line="${BATS_TEST_TMPDIR}/c/d/lines.conf"
+  _write_atomic() { printf 'x\n' | dybatpho::file_write_atomic "$@"; }
+  run -1 _write_atomic "${atomic}"
+  assert_output --partial "Directory doesn't exist"
+  run -1 dybatpho::file_ensure_line "${line}" 'export A=1'
+  assert_output --partial "Directory doesn't exist"
+  # A dry run reports the directory, and creates neither it nor the file.
+  DYBATPHO_DRY_RUN=true _write_atomic --mkdir "${atomic}"
+  DYBATPHO_DRY_RUN=true dybatpho::file_ensure_line --mkdir "${line}" 'export A=1'
+  assert_file_not_exist "${BATS_TEST_TMPDIR}/a"
+  assert_file_not_exist "${BATS_TEST_TMPDIR}/c"
+  _write_atomic --mkdir "${atomic}"
+  assert_equal "$(cat "${atomic}")" x
+  dybatpho::file_ensure_line --mkdir "${line}" 'export A=1'
+  assert_equal "$(cat "${line}")" 'export A=1'
+}
+
 @test "dybatpho::file_ensure_line appends once and stays idempotent" {
   local target="${BATS_TEST_TMPDIR}/rc"
   printf 'first\n' > "${target}"

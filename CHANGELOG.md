@@ -11,6 +11,10 @@ Older releases are archived by major version: [5.x](docs/changelog/CHANGELOG-5.x
 
 ## [Unreleased]
 
+### Changed
+
+- `scripts/release.sh` now pushes the branch and the tag to every git remote and creates the release on each one's forge, so a repository mirrored on GitLab and GitHub is published on both. `--remote` takes a comma-separated list and defaults to all remotes instead of `origin`.
+
 ## [7.2.1] - 2026-11-19
 
 ### Fixed

@@ -97,3 +97,34 @@ release() {
   run cat "${bundle%/*}/SHA256SUMS"
   assert_output --regexp '^[0-9a-f]+  dybatpho-9\.9\.9\.bundle\.sh$'
 }
+
+@test "release.sh releases on every remote, each on its own forge" {
+  # The release went to one remote only, `origin`, so a repository mirrored on
+  # GitLab and GitHub never got its GitHub release.
+  local repo="${BATS_TEST_TMPDIR}/mirror"
+  mkdir -p "${repo}/scripts" "${repo}/docs"
+  cp -R "${DYBATPHO_DIR}/src" "${repo}/src"
+  cp "${DYBATPHO_DIR}/init.sh" "${DYBATPHO_DIR}/VERSION" "${repo}/"
+  printf '%s\n' '# Changelog' '' '## [Unreleased]' '' '### Fixed' '' '- Something.' \
+    > "${repo}/CHANGELOG.md"
+  cp "${RELEASE_SH}" "${repo}/scripts/release.sh"
+  git -C "${repo}" init -q
+  git -C "${repo}" remote add origin "git@gitlab.com:example/mirror.git"
+  git -C "${repo}" remote add gh "git@github.com:example/mirror.git"
+  git -C "${repo}" -c user.name=t -c user.email=t@example.test add -A
+  git -C "${repo}" -c user.name=t -c user.email=t@example.test commit -q -m "feat: start"
+
+  run env -u DYBATPHO_MODULES -u DYBATPHO_LOADED_MODULES -u GITHUB_TOKEN -u GITLAB_TOKEN \
+    "${repo}/scripts/release.sh" --dry-run --version 9.9.9 --no-docs --no-bundle --yes
+  assert_success
+  assert_output --partial "Pushing to origin"
+  assert_output --partial "Pushing to gh"
+  assert_output --partial "Creating the gitlab release on origin"
+  assert_output --partial "Creating the github release on gh"
+
+  run env -u DYBATPHO_MODULES -u DYBATPHO_LOADED_MODULES -u GITHUB_TOKEN -u GITLAB_TOKEN \
+    "${repo}/scripts/release.sh" --dry-run --version 9.9.9 --no-docs --no-bundle --yes --remote gh
+  assert_success
+  refute_output --partial "Pushing to origin"
+  assert_output --partial "Creating the github release on gh"
+}

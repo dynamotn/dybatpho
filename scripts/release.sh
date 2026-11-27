@@ -359,6 +359,46 @@ function __dybatpho_release_artifacts {
 }
 
 #######################################
+# @description Create the release on the forge one remote points at and attach the artifacts.
+# @arg $1 string Remote name
+# @arg $2 string Tag
+# @arg $3 string File holding the release notes
+# @arg $@ string Artifacts to attach
+# @exitcode 1 Stop the script when the forge refuses a step
+# @internal
+#######################################
+function __dybatpho_release_publish {
+  local _remote="$1" _tag="$2" _notes="$3"
+  shift 3
+  local -a _artifacts=("$@")
+  local _artifact
+  # The forge module reads the remote from this variable, so the override ends with the function.
+  # shellcheck disable=SC2034 # read by the dybatpho::forge_* calls below
+  local DYBATPHO_FORGE_REMOTE="${_remote}"
+
+  local forge_kind
+  forge_kind=$(dybatpho::forge_kind)
+  dybatpho::progress "Creating the ${forge_kind} release on ${_remote}"
+  if dybatpho::is true "${DYBATPHO_DRY_RUN}"; then
+    local wc
+    wc=$(wc -l < "${_notes}")
+    dybatpho::dry_run -- forge_release_create "${_tag}" with "${wc}" lines of notes
+    for _artifact in ${_artifacts[@]+"${_artifacts[@]}"}; do
+      dybatpho::dry_run -- forge_release_upload "${_tag}" "${_artifact}"
+    done
+    return 0
+  fi
+  dybatpho::forge_release_create "${_tag}" "${_tag}" "$(< "${_notes}")" "${DRAFT}" > /dev/null
+  for _artifact in ${_artifacts[@]+"${_artifacts[@]}"}; do
+    local path_basename forge_release_upload
+    path_basename=$(dybatpho::path_basename "${_artifact}")
+    dybatpho::progress "Attaching ${path_basename}"
+    forge_release_upload=$(dybatpho::forge_release_upload "${_tag}" "${_artifact}")
+    dybatpho::info "${forge_release_upload}"
+  done
+}
+
+#######################################
 # @description Run the release.
 # @noargs
 # @exitcode 0 The release was cut, and published unless told not to
@@ -366,19 +406,29 @@ function __dybatpho_release_artifacts {
 # @internal
 #######################################
 function __dybatpho_release_run {
-  local _version _tag _previous _date _url _changelog _notes
-  local -a _artifacts=()
+  local _version _tag _previous _date _url _changelog _notes _remote
+  local -a _artifacts=() _remotes=()
 
   __dybatpho_release_check_options
   dybatpho::require "git"
   dybatpho::is true "${DOCS}" && dybatpho::require "gawk"
+  # `--remote` is a comma-separated list; empty means every configured remote, so
+  # a repository mirrored on GitHub and GitLab is released on both.
+  if [[ -n "${REMOTE}" ]]; then
+    IFS=, read -r -a _remotes <<< "${REMOTE}"
+  else
+    mapfile -t _remotes < <(git -C "${DYBATPHO_DIR}" remote)
+  fi
+  ((${#_remotes[@]})) || dybatpho::die "No git remote to release to"
   if dybatpho::is true "${PUBLISH}" && dybatpho::is false "${DYBATPHO_DRY_RUN}"; then
     # Resolved before any local step runs: a missing token should not be found
     # out after the tree is stamped, committed and tagged.
     dybatpho::require "curl"
-    dybatpho::forge_token > /dev/null \
-      || dybatpho::die \
-        "No token to publish with. Set GITHUB_TOKEN, or export it from the CLI: GITHUB_TOKEN=\$(gh auth token)"
+    for _remote in ${_remotes[@]+"${_remotes[@]}"}; do
+      DYBATPHO_FORGE_REMOTE="${_remote}" dybatpho::forge_token > /dev/null \
+        || dybatpho::die "No token to publish to '${_remote}'. Set GITHUB_TOKEN or GITLAB_TOKEN, or \
+export it from the CLI: GITHUB_TOKEN=\$(gh auth token)"
+    done
   fi
 
   local _current
@@ -391,7 +441,7 @@ function __dybatpho_release_run {
   _previous="$(dybatpho::git_latest_tag "${DYBATPHO_DIR}" "${DYBATPHO_RELEASE_TAG_PATTERN}" || true)"
   _previous="${_previous#v}"
   _date="$(dybatpho::date_today)"
-  _url="$(__dybatpho_release_repo_url "${REMOTE}")"
+  _url="$(__dybatpho_release_repo_url "${_remotes[0]}")"
 
   dybatpho::header "Releasing ${_tag}"
   dybatpho::info "Previous release: ${_previous:-none}"
@@ -442,37 +492,19 @@ function __dybatpho_release_run {
   fi
 
   if dybatpho::is true "${PUSH}"; then
-    dybatpho::progress "Pushing to ${REMOTE}"
-    dybatpho::dry_run git -C "${DYBATPHO_DIR}" push "${REMOTE}" HEAD
-    dybatpho::dry_run git -C "${DYBATPHO_DIR}" push "${REMOTE}" "${_tag}"
+    for _remote in ${_remotes[@]+"${_remotes[@]}"}; do
+      dybatpho::progress "Pushing to ${_remote}"
+      dybatpho::dry_run git -C "${DYBATPHO_DIR}" push "${_remote}" HEAD
+      dybatpho::dry_run git -C "${DYBATPHO_DIR}" push "${_remote}" "${_tag}"
+    done
   else
     dybatpho::warn "Not pushing; the release exists locally only"
   fi
 
   if dybatpho::is true "${PUBLISH}"; then
-    local forge_kind
-    forge_kind=$(dybatpho::forge_kind)
-    dybatpho::progress "Creating the ${forge_kind} release"
-    if dybatpho::is true "${DYBATPHO_DRY_RUN}"; then
-      local wc
-      wc=$(wc -l < "${_notes}")
-      dybatpho::dry_run -- forge_release_create "${_tag}" with "${wc}" lines of notes
-      local _artifact
-      for _artifact in ${_artifacts[@]+"${_artifacts[@]}"}; do
-        dybatpho::dry_run -- forge_release_upload "${_tag}" "${_artifact}"
-      done
-    else
-      dybatpho::forge_release_create "${_tag}" "${_tag}" "$(< "${_notes}")" "${DRAFT}" > /dev/null
-      local _artifact
-      for _artifact in ${_artifacts[@]+"${_artifacts[@]}"}; do
-        local path_basename
-        path_basename=$(dybatpho::path_basename "${_artifact}")
-        dybatpho::progress "Attaching ${path_basename}"
-        local forge_release_upload
-        forge_release_upload=$(dybatpho::forge_release_upload "${_tag}" "${_artifact}")
-        dybatpho::info "${forge_release_upload}"
-      done
-    fi
+    for _remote in ${_remotes[@]+"${_remotes[@]}"}; do
+      __dybatpho_release_publish "${_remote}" "${_tag}" "${_notes}" ${_artifacts[@]+"${_artifacts[@]}"}
+    done
   fi
 
   dybatpho::success "Released ${_tag}"
@@ -495,8 +527,8 @@ function _spec {
     init:@empty validate:"__dybatpho_release_is_version \$OPTARG"
   dybatpho::opts::param "Move the stamped version by one level" BUMP --bump \
     init:@empty choices:"major,minor,patch"
-  dybatpho::opts::param "Remote to push the branch and the tag to" REMOTE --remote \
-    init:="origin"
+  dybatpho::opts::param "Remotes to push to and release on, comma-separated (default: all)" REMOTE --remote \
+    init:@empty
 
   dybatpho::opts::flag "Sign the checksum file" SIGN --sign \
     on:true off:false init:="false"

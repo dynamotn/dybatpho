@@ -131,7 +131,7 @@ dybatpho::schedule_every 60 -- check_health
 - **FR-017**: A malformed expression MUST be reported with its own exit code, distinct from "not due".
 - **FR-018**: An invalid interval, window, period, or run count MUST stop the script.
 - **FR-019**: Loading the module MUST NOT load `lock` up front; the debounce MUST load it on demand when it is not loaded, and MUST stop the script, naming the `lock` module, only when it cannot be loaded, before it registers a trigger.
-- **FR-020**: `schedule_once_per` MUST read and write its marker as one step under a claim, so only one of several simultaneous callers runs the command; MUST write the marker atomically; and MUST clear a claim older than a few seconds as left by a caller that died.
+- **FR-020**: `schedule_once_per` MUST read and write its marker as one step under a claim, so only one of several simultaneous callers runs the command; MUST write the marker atomically; and MUST clear a claim older than a few seconds whose caller is gone, or older than a minute, as left by a caller that died, and never a younger one whose caller is still running.
 - **FR-021**: The default marker directory MUST be resolved in the caller's shell, so that with neither XDG_STATE_HOME nor HOME set the function that was called stops instead of placing markers under `/`.
 - **FR-022**: `schedule_once_per` MUST give up with exit code 1, running nothing and leaving the marker alone, when a fresh claim is held for the whole wait, and MUST report the claim it waited for.
 - **FR-023**: `schedule_once_per` MUST give up with exit code 1, running nothing and leaving the marker alone, when a fresh claim is held for the whole wait, and MUST report the claim it waited for.
@@ -197,6 +197,7 @@ dybatpho::schedule_every 60 -- check_health
 - **IT-032**: Leave an empty ticket and verify the next debounce still runs its command.
 - **IT-033**: Get exit code 2 for `3O 10 * * *`, `99 * * * *`, `*/0 * * * *`, `30 10 * * mon`, a reversed range, an empty list item and an out-of-range alternative after a matching one, and accept the edges of every field.
 - **IT-034**: Plant a link at `<key>.trigger.tmp`, debounce that key, and see the link's target untouched and the command run.
+- **IT-035**: Judge a claim 30 seconds old and find it kept while the process it names runs, and stale when that process is gone or none is named; find it stale past a minute whoever has the process ID.
 
 ## Acceptance Criteria *(mandatory)*
 

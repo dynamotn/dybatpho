@@ -208,6 +208,33 @@ SCRIPT
   assert_file_not_exist "${DYBATPHO_SCHEDULE_DIR}/stale.claim"
 }
 
+@test "dybatpho::schedule_once_per keeps the claim of a live caller that is held up" {
+  # A claim seconds old was taken for a dead caller's, so on a busy machine a
+  # caller held up inside it lost its claim, and both ran in the same period.
+  mkdir -p "${DYBATPHO_SCHEDULE_DIR}"
+  local claim="${DYBATPHO_SCHEDULE_DIR}/slow.claim"
+  printf '%s\n' "$$" > "${claim}"
+  # The age is stubbed: only the holder is under test.
+  dybatpho::file_age_seconds() { printf '%s\n' "${AGE}"; }
+  AGE=30
+  run_traced -1 __dybatpho_schedule_claim_stale "${claim}"
+  # Past a minute the ID may belong to another process: stale whoever has it.
+  AGE=61
+  run_traced -0 __dybatpho_schedule_claim_stale "${claim}"
+  # A holder that is gone, or never got to write its ID, left the claim behind.
+  local gone
+  true &
+  gone=$!
+  wait "${gone}"
+  AGE=30
+  printf '%s\n' "${gone}" > "${claim}"
+  run_traced -0 __dybatpho_schedule_claim_stale "${claim}"
+  : > "${claim}"
+  run_traced -0 __dybatpho_schedule_claim_stale "${claim}"
+  AGE=5
+  run_traced -1 __dybatpho_schedule_claim_stale "${claim}"
+}
+
 @test "dybatpho::schedule_once_per clears a reclaim left by a caller that died" {
   # The reclaim is a directory, whose age the file helper refused to read, so
   # one left behind was never stale and the key could never run again.

@@ -146,6 +146,15 @@ Older releases are archived by major version: [5.x](docs/changelog/CHANGELOG-5.x
   file is never taken as an option, on any Git version.
 - `scripts/release.sh` now pushes the branch and the tag to every git remote and creates the release on each one's forge, so a repository mirrored on GitLab and GitHub is published on both. `--remote` takes a comma-separated list and defaults to all remotes instead of `origin`.
 
+### Fixed
+
+- **`schedule` — `dybatpho::schedule_once_per` no longer runs twice in one
+  period on a busy machine.** A caller held up for more than five seconds
+  while it recorded its run was taken for dead, and another caller ran as
+  well. Its claim is now kept while its process runs, for up to a minute.
+- **`scripts/release.sh` — started from outside the repository, it reads the
+  forge of the repository it releases**, not of the working directory.
+
 ## [7.2.1] - 2026-11-19
 
 ### Fixed

@@ -341,7 +341,8 @@ function dybatpho::schedule_once_per {
 #   The claim is a file created only if it does not exist yet, which one
 #   caller wins and the others wait for. It does not need the `lock` module:
 #   the section it guards is two file operations long, so a claim older than
-#   a few seconds belongs to a caller that died inside it and is removed.
+#   a few seconds whose caller is gone was left by one that died inside it,
+#   and is removed.
 # @arg $1 string Claim file path
 # @exitcode 0 The claim was taken
 # @exitcode 1 It stayed taken for longer than the wait allows
@@ -355,7 +356,7 @@ function __dybatpho_schedule_claim {
   # costs no process; the caller's own setting is put back on every way out.
   # Standard error is redirected first, so the refusal of a taken claim is
   # silenced along with it.
-  until printf '%s\n' "$$" 2> /dev/null > "${claim}"; do
+  until printf '%s\n' "${BASHPID}" 2> /dev/null > "${claim}"; do
     # A claim is only stale after seconds, so its age is read once a second
     # rather than on every attempt. The claim can vanish between the test and
     # the read; that is age 0.
@@ -384,8 +385,12 @@ function __dybatpho_schedule_claim {
 }
 
 #######################################
-# @description Return success when a claim, or the reclaim guarding it, is
-#   older than a live caller would ever hold it.
+# @description Return success when a claim, or the reclaim guarding it, was
+#   left by a caller that died: it is seconds old, and the process a claim
+#   names is gone. A live caller can be held up for longer than that on a busy
+#   machine, and removing its claim let two callers run in the same period.
+#   After a minute a claim is stale whoever has its process ID now, so an ID
+#   given to another process never blocks a key for good.
 # @arg $1 string Claim or reclaim path
 # @exitcode 0 It exists and is stale
 # @exitcode 1 It is gone or still fresh
@@ -406,6 +411,15 @@ function __dybatpho_schedule_claim_stale {
   else
     # The path can vanish between the test and the read; that is age 0.
     age="$(dybatpho::file_age_seconds "$1" 2> /dev/null)" || age=0
+    if ((age > 5 && age <= 60)); then
+      local holder=""
+      read -r holder 2> /dev/null < "$1" || true
+      # `kill -0` is refused for another user's process, which `ps` still sees.
+      if [[ "${holder}" =~ ^[1-9][0-9]*$ ]]; then
+        ! kill -0 "${holder}" 2> /dev/null && ! ps -p "${holder}" &> /dev/null
+        return
+      fi
+    fi
   fi
   ((age > 5))
 }

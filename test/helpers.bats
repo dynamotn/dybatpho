@@ -734,17 +734,20 @@ _test_retry() {
   # The wait ends within a second past the timeout, and the whole-second clock
   # read here adds up to one more: 3 at most, well short of the 4 second pause.
   ((SECONDS - start <= 3))
-  # The whole-second clock may tick at once; the wait still lasts the timeout,
-  # so short pauses are tried for at least a second.
-  local tries=0
+  # The whole-second clock may tick at once; the wait still lasts the timeout.
+  # Timed rather than counted: a loaded runner fits few tries in a second.
+  local tries=0 began ended
   _count_short() {
     tries=$((tries + 1))
     return 1
   }
   status=0
+  __dybatpho_log_now_ms_into began
   dybatpho::wait_until --timeout 1 --interval 0.1 -- _count_short || status=$?
+  __dybatpho_log_now_ms_into ended
   assert_equal "${status}" 124
-  ((tries >= 8))
+  ((ended - began >= 1000))
+  ((tries > 1))
   # A timeout of 0 tries once.
   tries=0
   status=0

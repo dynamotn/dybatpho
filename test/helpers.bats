@@ -731,7 +731,9 @@ _test_retry() {
   local start="${SECONDS}" status=0
   dybatpho::wait_until --timeout 1 --interval 4 -- false || status=$?
   assert_equal "${status}" 124
-  ((SECONDS - start <= 2))
+  # The wait ends within a second past the timeout, and the whole-second clock
+  # read here adds up to one more: 3 at most, well short of the 4 second pause.
+  ((SECONDS - start <= 3))
   # The whole-second clock may tick at once; the wait still lasts the timeout,
   # so short pauses are tried for at least a second.
   local tries=0

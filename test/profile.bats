@@ -21,9 +21,11 @@ _row() {
   ((${total%.*} >= 190))
   read -r calls total self <<< "$(_row outer)"
   assert_equal "${calls}" 1
-  # outer's total covers inner's 200ms; its self time is its own 100ms.
+  # outer's total covers inner's 200ms; its self time is its own 100ms. The
+  # upper bound only has to tell it from 300ms, inner's time not taken out: a
+  # loaded runner oversleeps 0.1 by tens of milliseconds.
   ((${total%.*} >= 290))
-  ((${self%.*} >= 90 && ${self%.*} < 190))
+  ((${self%.*} >= 90 && ${self%.*} < 290))
 }
 
 @test "dybatpho::profile_report sums the calls of a block marked several times" {

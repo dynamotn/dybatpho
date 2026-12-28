@@ -113,6 +113,10 @@ release() {
   git -C "${repo}" remote add gh "git@github.com:example/mirror.git"
   git -C "${repo}" -c user.name=t -c user.email=t@example.test add -A
   git -C "${repo}" -c user.name=t -c user.email=t@example.test commit -q -m "feat: start"
+  # Started from outside any repository: the forge is read from the remotes of
+  # the repository released, never from the working directory's.
+  mkdir -p "${BATS_TEST_TMPDIR}/elsewhere"
+  cd "${BATS_TEST_TMPDIR}/elsewhere"
 
   run env -u DYBATPHO_MODULES -u DYBATPHO_LOADED_MODULES -u GITHUB_TOKEN -u GITLAB_TOKEN \
     "${repo}/scripts/release.sh" --dry-run --version 9.9.9 --no-docs --no-bundle --yes

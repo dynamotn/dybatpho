@@ -55,8 +55,8 @@ scripts/release.sh	__dybatpho_release_resolve_version_into	dybatpho::semver_bump
 scripts/release.sh	__dybatpho_release_resolve_version_into	dybatpho::semver_compare	repository script run under errexit: the failed assignment ends the run
 scripts/release.sh	__dybatpho_release_run	__dybatpho_release_artifacts	repository script run under errexit: the failed assignment ends the run
 scripts/release.sh	__dybatpho_release_run	__dybatpho_release_repo_url	repository script run under errexit: the failed assignment ends the run
-scripts/release.sh	__dybatpho_release_run	dybatpho::forge_kind	repository script run under errexit: the failed assignment ends the run
-scripts/release.sh	__dybatpho_release_run	dybatpho::forge_release_upload	repository script run under errexit: the failed assignment ends the run
+scripts/release.sh	__dybatpho_release_publish	dybatpho::forge_kind	repository script run under errexit: the failed assignment ends the run
+scripts/release.sh	__dybatpho_release_publish	dybatpho::forge_release_upload	repository script run under errexit: the failed assignment ends the run
 scripts/release.sh	__dybatpho_release_run	dybatpho::git_latest_tag	repository script run under errexit: the failed assignment ends the run
 scripts/test.sh	_spec	__dybatpho_test_tty	repository script run under errexit: the failed assignment ends the run
 src/agent.sh	dybatpho::agent_mcp	dybatpho::generate_schema	refuses only a malformed option spec, the script author's error at definition time

@@ -196,11 +196,11 @@ function __dybatpho_release_render_changelog {
       }
     }
   ' "${CHANGELOG_FILE}" > "${_changelog}" || {
-    local _status=$?
-    ((_status == 3)) && dybatpho::die "CHANGELOG.md has no '## [Unreleased]' section"
-    ((_status == 4)) && dybatpho::die "CHANGELOG.md has an empty '## [Unreleased]' section: nothing to release"
-    dybatpho::die "Cannot rewrite CHANGELOG.md"
-  }
+      local _status=$?
+      ((_status == 3)) && dybatpho::die "CHANGELOG.md has no '## [Unreleased]' section"
+      ((_status == 4)) && dybatpho::die "CHANGELOG.md has an empty '## [Unreleased]' section: nothing to release"
+      dybatpho::die "Cannot rewrite CHANGELOG.md"
+    }
 }
 
 #######################################
@@ -377,7 +377,7 @@ function __dybatpho_release_publish {
   local DYBATPHO_FORGE_REMOTE="${_remote}"
 
   local forge_kind
-  forge_kind=$(dybatpho::forge_kind)
+  forge_kind=$(dybatpho::forge_kind "${_remote}" "${DYBATPHO_DIR}")
   dybatpho::progress "Creating the ${forge_kind} release on ${_remote}"
   if dybatpho::is true "${DYBATPHO_DRY_RUN}"; then
     local wc
@@ -388,14 +388,19 @@ function __dybatpho_release_publish {
     done
     return 0
   fi
-  dybatpho::forge_release_create "${_tag}" "${_tag}" "$(< "${_notes}")" "${DRAFT}" > /dev/null
-  for _artifact in ${_artifacts[@]+"${_artifacts[@]}"}; do
-    local path_basename forge_release_upload
-    path_basename=$(dybatpho::path_basename "${_artifact}")
-    dybatpho::progress "Attaching ${path_basename}"
-    forge_release_upload=$(dybatpho::forge_release_upload "${_tag}" "${_artifact}")
-    dybatpho::info "${forge_release_upload}"
-  done
+  # The forge calls read the remote from the working directory, so they run in
+  # the repository being released, not wherever the script was started from.
+  (
+    cd -P -- "${DYBATPHO_DIR}"
+    dybatpho::forge_release_create "${_tag}" "${_tag}" "$(< "${_notes}")" "${DRAFT}" > /dev/null
+    for _artifact in ${_artifacts[@]+"${_artifacts[@]}"}; do
+      local path_basename forge_release_upload
+      path_basename=$(dybatpho::path_basename "${_artifact}")
+      dybatpho::progress "Attaching ${path_basename}"
+      forge_release_upload=$(dybatpho::forge_release_upload "${_tag}" "${_artifact}")
+      dybatpho::info "${forge_release_upload}"
+    done
+  )
 }
 
 #######################################

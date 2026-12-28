@@ -14,7 +14,7 @@ This module contains helpers for script termination, signal handling, trap
 composition, deferred cleanup, and dry-run execution, and
 `dybatpho::try` catches a command's failure -- a `dybatpho::die` or an
 `exit` included -- so the script can recover from it. It also bounds how
-long a command may run, supervises named background jobs, and reads and
+long a command may run, in all or without output, supervises named background jobs, and reads and
 writes PID files.
 
 ### 🌍 Environment
@@ -45,7 +45,7 @@ writes PID files.
 - [`dybatpho::cleanup_file_on_exit`](#dybatphocleanup_file_on_exit) — Register a file or directory to be removed when the current shell exits.
 - [`dybatpho::dry_run`](#dybatphodry_run) — Print a command instead of executing it when dry-run mode is enabled.
 - [`dybatpho::try`](#dybatphotry) — Run a command and catch its failure, including a `dybatpho::die` or an `exit`, instead of letting it end the script. The command runs in a subshell of the calling shell, so it can call any function the caller has defined, read its variables and its standard input, and nothing it changes -- variables, the working directory, traps -- leaks back. Its standard output and standard error are captured into the two named variables, with trailing newlines removed as `$(...)` would, so the message a `dybatpho::die` printed is in the error variable rather than on the terminal. The status of the command is the status of this call. Give an empty name to discard one of the streams. As with any command run inside `if`, `||`, or `&&`, Bash suspends `errexit` for the command, and calling `dybatpho::try` outside such a condition under `set -e` ends the script when the command fails. Test its status, or collect it with `|| status=$?`.
-- [`dybatpho::run_with_timeout`](#dybatphorun_with_timeout) — Run a command and end it if it takes too long. The system `timeout` is used when it is available and usable, and a pure-Bash watchdog takes over when it is not, which is the common case on macOS, where coreutils is not installed by default. A shell function always takes the Bash path, because `timeout` executes a program and cannot see the caller's functions. The command is ended with SIGTERM first and SIGKILL afterwards, so a job that traps SIGTERM still gets to clean up before it is removed, and one that ignores it is still removed. A HUP, INT or TERM the script receives while the command runs, such as Ctrl-C, is passed on to the command and whatever it started, and raised again in the script once the command has ended, so the script stops -- or its own handler runs -- as it would without a time limit. A signal the script ignores stays ignored, for the command as well.
+- [`dybatpho::run_with_timeout`](#dybatphorun_with_timeout) — Run a command and end it if it takes too long. The system `timeout` is used when it is available and usable, and a pure-Bash watchdog takes over when it is not, which is the common case on macOS, where coreutils is not installed by default. A shell function always takes the Bash path, because `timeout` executes a program and cannot see the caller's functions. The command is ended with SIGTERM first and SIGKILL afterwards, so a job that traps SIGTERM still gets to clean up before it is removed, and one that ignores it is still removed. A HUP, INT or TERM the script receives while the command runs, such as Ctrl-C, is passed on to the command and whatever it started, and raised again in the script once the command has ended, so the script stops -- or its own handler runs -- as it would without a time limit. A signal the script ignores stays ignored, for the command as well. `--idle` adds a second limit, on how long the command may go without producing anything: the files named with `--watch` keeping their size, or, without one, the command writing no output. In that second case its output goes through temporary files, so the command does not see a terminal, and its standard output and standard error are passed on moments later, each in order but not in order with each other.
 - [`dybatpho::background_run`](#dybatphobackground_run) — Start a command in the background under a name. The name is how every other helper in this group refers to the job, because a process ID is both unreadable in a script and unusable once the job has been reaped. Starting a second job under a name whose job is still running is refused rather than silently forgetting the first one. The job runs in a subshell of the calling shell, so it can call any function the caller has defined, and it leads its own process group, so `dybatpho::kill_children` can end its children along with it.
 - [`dybatpho::background_detach`](#dybatphobackground_detach) — Start a command that outlives the script: in its own process group, with standard input from `/dev/null`, its output appended to a log, the descriptors named closed, and removed from the shell's job table. Unlike `dybatpho::background_run`, the job is not tracked: `dybatpho::wait_all` and `dybatpho::kill_children` leave it alone.
 - [`dybatpho::background_pid`](#dybatphobackground_pid) — Print the process ID of a background job.
@@ -412,6 +412,13 @@ again in the script once the command has ended, so the script stops -- or
 its own handler runs -- as it would without a time limit. A signal the
 script ignores stays ignored, for the command as well.
 
+`--idle` adds a second limit, on how long the command may go without
+producing anything: the files named with `--watch` keeping their size, or,
+without one, the command writing no output. In that second case its output
+goes through temporary files, so the command does not see a terminal, and
+its standard output and standard error are passed on moments later, each in
+order but not in order with each other.
+
 **🧪 Examples**
 
 ```bash
@@ -432,18 +439,41 @@ dybatpho::run_with_timeout 30 ./deploy.sh || {
 
 ```
 
+```bash
+# An hour at most, and no more than a minute without a word.
+dybatpho::run_with_timeout --idle 60 --why reason 3600 ./import.sh \
+  || dybatpho::die "Import stopped: ${reason:-failed}"
+
+```
+
+**🎛️ Options**
+
+| Option | Description |
+| --- | --- |
+| **--idle \<seconds\>** | End the command once nothing it is watched for has changed for this long; like the total limit then, it ends the command up to two seconds late, never early |
+| **--watch \<file\>** | With `--idle`, watch the size of this file instead of the command's output; repeatable, and the file need not exist yet |
+| **--stdin-null** | Give the command `/dev/null` as standard input instead of the caller's |
+| **--foreground** | Keep the command in the script's process group, for one that needs the terminal; a limit then ends the command alone, not what it started, and `--idle` needs `--watch` |
+| **--on-start \<function\>** | Call this in the caller's shell with the command's process ID once it has started; a failure of it ends the command, and its status is returned |
+| **--why \<variable\>** | Set to the limit that ended the command, `total` or `idle`, or to nothing |
+
 **🧾 Arguments**
 
-| Name | Type | Description |
-| --- | --- | --- |
-| `$1` | number | Seconds to allow, or `0` to run without a limit |
-| `$@` | string | Command and arguments |
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `$1` | string | no |  | Options, before the seconds |
+| `$2` | number | yes |  | Seconds to allow, or `0` to run without a total limit |
+| `$@` | string | yes |  | Command and arguments |
 
 **🌍 Environment variables**
 
 | Variable | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | **`DYBATPHO_TIMEOUT_KILL_AFTER`** | number | no | `5` | Seconds between SIGTERM and SIGKILL |
+
+**🧩 Variable sets**
+
+- **`The`** (variable): named with `--why`
 
 **🚦 Exit codes**
 

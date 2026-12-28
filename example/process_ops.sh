@@ -285,6 +285,12 @@ function _demo_run_with_timeout {
   status=0
   dybatpho::run_with_timeout 1 _slow_function || status=$?
   dybatpho::info "A shell function also times out, reported as ${status}"
+
+  # A second limit, on how long the command may go without writing anything.
+  local reason
+  status=0
+  dybatpho::run_with_timeout --idle 1 --why reason 60 _slow_function || status=$?
+  dybatpho::info "A command that went quiet is ended with ${status}, by the '${reason}' limit"
 }
 
 # --- background jobs ------------------------------------------------------

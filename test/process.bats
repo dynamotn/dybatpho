@@ -1656,6 +1656,212 @@ SCRIPT
   assert_output ""
 }
 
+@test "dybatpho::run_with_timeout --idle ends a command whose output stops, and tells it from the total limit" {
+  local why="stale" status=0
+  _quiet() {
+    printf 'out\n'
+    printf 'err\n' >&2
+    sleep 60
+  }
+  SECONDS=0
+  dybatpho::run_with_timeout --idle 1 --why why 50 _quiet > "${BATS_TEST_TMPDIR}/out" \
+    2> "${BATS_TEST_TMPDIR}/err" || status=$?
+  assert_equal "${status} ${why}" "124 idle"
+  ((SECONDS < 30)) || fail "took ${SECONDS}s"
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/out")" "out"
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/err")" "err"
+
+  status=0
+  dybatpho::run_with_timeout --idle 40 --why why 1 sleep 60 || status=$?
+  assert_equal "${status} ${why}" "124 total"
+  # Its own 124 is not a limit.
+  status=0
+  dybatpho::run_with_timeout --why why 40 bash -c 'exit 124' || status=$?
+  assert_equal "${status} ${why}" "124 "
+}
+
+@test "dybatpho::run_with_timeout --idle lets a command that keeps writing run on" {
+  local why="stale" status=0
+  # Runs for longer than the idle limit, and without a total one.
+  _steady() {
+    local line
+    for line in 1 2 3 4 5 6 7 8 9 10 11 12; do
+      printf '%s ' "${line}"
+      sleep 0.5
+    done
+    return 7
+  }
+  dybatpho::run_with_timeout --idle 4 --why why 0 _steady > "${BATS_TEST_TMPDIR}/out" || status=$?
+  assert_equal "${status} ${why}" "7 "
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/out")" "1 2 3 4 5 6 7 8 9 10 11 12 "
+}
+
+@test "dybatpho::run_with_timeout --idle passes the output on byte for byte" {
+  local data="${BATS_TEST_TMPDIR}/data"
+  head -c 300000 /dev/urandom > "${data}"
+  dybatpho::run_with_timeout --idle 30 0 cat "${data}" > "${BATS_TEST_TMPDIR}/copy"
+  run_traced -0 cmp "${data}" "${BATS_TEST_TMPDIR}/copy"
+}
+
+@test "dybatpho::run_with_timeout --idle is not held up by a process left behind" {
+  _leaves_one() {
+    sleep 20 &
+    printf 'done\n'
+  }
+  local answer
+  SECONDS=0
+  answer="$(dybatpho::run_with_timeout --idle 15 0 _leaves_one)"
+  assert_equal "${answer}" "done"
+  ((SECONDS < 12)) || fail "took ${SECONDS}s"
+}
+
+@test "dybatpho::run_with_timeout --watch follows the size of the files named" {
+  local log="${BATS_TEST_TMPDIR}/-my log" why="" status=0
+  # The file appears late, and shrinks: each is activity.
+  _logs() {
+    local step
+    for step in 1 2 3 4 5 6; do
+      sleep 1
+      if ((step == 4)); then : > "${log}"; else printf 'line\n' >> "${log}"; fi
+    done
+    sleep 60
+  }
+  SECONDS=0
+  dybatpho::run_with_timeout --idle 4 --watch "${BATS_TEST_TMPDIR}/none" --watch "${log}" --why why 50 _logs || status=$?
+  assert_equal "${status} ${why}" "124 idle"
+  ((SECONDS >= 9)) || fail "ended after ${SECONDS}s, while the log still changed"
+}
+
+@test "dybatpho::run_with_timeout --stdin-null hides the caller's standard input on every path" {
+  local input="${BATS_TEST_TMPDIR}/input" probe seconds
+  printf 'from the caller\n' > "${input}"
+  for probe in "" no; do
+    __dybatpho_process_timeout_probe="${probe}"
+    for seconds in 0 20; do
+      run_traced -0 dybatpho::run_with_timeout --stdin-null "${seconds}" cat < "${input}"
+      assert_output ""
+    done
+  done
+  run_traced -0 dybatpho::run_with_timeout --why why 20 cat < "${input}"
+  assert_output "from the caller"
+}
+
+@test "dybatpho::run_with_timeout --on-start hands over the ID of the command" {
+  # The hook runs in the caller's shell, whose variables it may set by any name.
+  local status="" command_pid="" own="${BATS_TEST_TMPDIR}/own"
+  _hook() {
+    status="hooked"
+    command_pid="$1"
+  }
+  _own_pid() { printf '%s' "${BASHPID}" > "${own}"; }
+  dybatpho::run_with_timeout --on-start _hook 0 bash -c "printf '%s' \"\$\$\" > '${own}'; sleep 0.5"
+  assert_equal "${status}" "hooked"
+  ((command_pid > 0))
+  dybatpho::run_with_timeout --on-start _hook 20 _own_pid
+  assert_equal "${command_pid}" "$(< "${own}")"
+}
+
+@test "dybatpho::run_with_timeout ends the command when the --on-start hook fails" {
+  local pid="" status=0
+  _refuse() {
+    pid="$1"
+    return 5
+  }
+  SECONDS=0
+  dybatpho::run_with_timeout --on-start _refuse 50 sleep 60 || status=$?
+  assert_equal "${status}" 5
+  ((SECONDS < 30)) || fail "took ${SECONDS}s"
+  assert_process_dead "${pid}"
+}
+
+@test "dybatpho::run_with_timeout --foreground keeps the command in the caller's process group" {
+  local groups="${BATS_TEST_TMPDIR}/groups" status=0 why=""
+  _group() {
+    local group
+    __dybatpho_process_group_of_into group "${BASHPID}"
+    printf '%s' "${group}" > "${groups}"
+  }
+  _group
+  local own
+  own="$(< "${groups}")"
+  dybatpho::run_with_timeout --foreground 20 _group
+  assert_equal "$(< "${groups}")" "${own}"
+  dybatpho::run_with_timeout --why why 20 _group
+  refute [ "$(< "${groups}")" = "${own}" ]
+
+  dybatpho::run_with_timeout --foreground --why why 1 sleep 60 || status=$?
+  assert_equal "${status} ${why}" "124 total"
+  status=0
+  dybatpho::run_with_timeout --foreground 20 bash -c 'exit 3' || status=$?
+  assert_equal "${status}" 3
+}
+
+@test "dybatpho::run_with_timeout --foreground lets the command use the terminal" {
+  command -v python3 > /dev/null || skip "python3 is not installed"
+  local script="${BATS_TEST_TMPDIR}/tty.sh"
+  # `stty` from a background group stops on SIGTTOU, and `read` on SIGTTIN.
+  printf '%s\n' \
+    ". $(printf '%q' "${DYBATPHO_DIR}")/init.sh --modules process" \
+    'ask() { stty -echo; read -r answer; stty echo; printf "got=%s\n" "${answer}"; }' \
+    'dybatpho::run_with_timeout --foreground 20 ask || printf "status=%s\n" "$?"' > "${script}"
+  run python3 -c '
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[1], sys.argv[1:])
+os.write(fd, b"typed\n")
+out = b""
+while True:
+    try:
+        data = os.read(fd, 1024)
+    except OSError:
+        break
+    if not data:
+        break
+    out += data
+os.waitpid(pid, 0)
+sys.stdout.write(out.decode())
+' "${BASH}" "${script}"
+  assert_output --partial "got=typed"
+  refute_output --partial "status="
+}
+
+@test "dybatpho::run_with_timeout --foreground stops with the script on Ctrl-C" {
+  local script="${BATS_TEST_TMPDIR}/fg.sh" tmp="${BATS_TEST_TMPDIR}" status
+  printf '%s\n' \
+    ". $(printf '%q' "${DYBATPHO_DIR}")/init.sh --modules process" \
+    "printf '%s' \"\$\$\" > $(printf '%q' "${tmp}/leader")" \
+    "slow() { : > $(printf '%q' "${tmp}/started"); sleep 3; : > $(printf '%q' "${tmp}/finished"); }" \
+    "dybatpho::run_with_timeout --foreground 10 slow" \
+    ": > $(printf '%q' "${tmp}/continued")" > "${script}"
+  _interrupt_script "${script}"
+  assert_equal "${status}" "130"
+  sleep 3.5
+  assert_file_not_exist "${tmp}/finished"
+  assert_file_not_exist "${tmp}/continued"
+}
+
+@test "dybatpho::run_with_timeout refuses options it cannot use" {
+  local -a cases=(
+    "--nope 5 true|Unknown option '--nope'"
+    "--idle|--idle needs a number"
+    "--idle 0 5 true|--idle must be whole seconds above 0"
+    "--idle 1.5 5 true|--idle must be whole seconds above 0"
+    "--watch f 5 true|--watch needs --idle"
+    "--foreground --idle 5 5 true|--foreground with --idle needs --watch"
+    "--on-start _no_such_hook 5 true|--on-start names no function"
+    "--why __dybatpho_x 5 true|'__dybatpho_x' is reserved"
+  )
+  local entry
+  local -a words
+  for entry in "${cases[@]}"; do
+    read -r -a words <<< "${entry%%|*}"
+    run dybatpho::run_with_timeout "${words[@]}"
+    assert_failure 1
+    assert_output --partial "${entry#*|}"
+  done
+}
+
 @test "dybatpho::run_with_timeout reads seconds with a leading zero in base ten" {
   # Arithmetic read `08` as an invalid octal number: each check failed with an
   # error, and a grace of `09` became an immediate SIGKILL.

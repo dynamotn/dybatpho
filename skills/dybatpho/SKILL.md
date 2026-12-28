@@ -118,7 +118,7 @@ function deploy {
 | Check a tool is installed | `dybatpho::require jq` |
 | Test a value | `dybatpho::is file\|dir\|command\|int\|number\|true\|set\|… "${value}"` |
 | Validate against rules | `dybatpho::validate_or_die` (module `validate`) |
-| Retry, time out, catch a failure | `dybatpho::retry`, `dybatpho::run_with_timeout`, `dybatpho::try` |
+| Retry, time out, catch a failure | `dybatpho::retry`, `dybatpho::run_with_timeout` (`--idle` for a command gone quiet), `dybatpho::try` |
 | Honour dry run | `dybatpho::dry_run -- cmd args…` (reads `DYBATPHO_DRY_RUN`) |
 
 - Messages go to stderr through the logging functions; never `echo` a

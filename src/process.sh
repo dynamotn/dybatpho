@@ -17,7 +17,7 @@
 #   composition, deferred cleanup, and dry-run execution, and
 #   `dybatpho::try` catches a command's failure -- a `dybatpho::die` or an
 #   `exit` included -- so the script can recover from it. It also bounds how
-#   long a command may run, supervises named background jobs, and reads and
+#   long a command may run, in all or without output, supervises named background jobs, and reads and
 #   writes PID files.
 #
 # @see
@@ -837,16 +837,116 @@ function __dybatpho_process_end_job {
 # @arg $1 number Process ID of the command, the leader of its process group
 # @arg $2 number Seconds to allow
 # @arg $3 number Seconds between SIGTERM and SIGKILL
-# @arg $4 string Marker file, written when the limit elapses
+# @arg $4 string Marker file, which receives the limit that elapsed, `total` or `idle`
+# @arg $5 bool Whether the command leads a process group of its own
+# @arg $6 number Seconds the files may stay unchanged, or empty without an idle limit
+# @arg $@ string Files whose growth counts as activity
 # @internal
 #######################################
 function __dybatpho_process_timeout_watch {
+  local reason=total
   # Ending the watchdog's group can end its `sleep` before the watchdog itself,
   # and that failure must not set off an `errexit` or an ERR handler here.
-  sleep "$2" || return 0
+  if [[ -z "$6" ]]; then
+    sleep "$2" || return 0
+  else
+    __dybatpho_process_timeout_watch_idle reason "$1" "$2" "${@:6}" || return 0
+  fi
   kill -0 "$1" 2> /dev/null || return 0
-  printf 'timeout\n' > "$4"
-  __dybatpho_process_end_job "$1" true "$3"
+  printf '%s\n' "${reason}" > "$4"
+  __dybatpho_process_end_job "$1" "$5" "$3"
+}
+
+#######################################
+# @description Wait until a timed command has run for too long, or its files
+#   have kept their size for too long. Any change of size is activity, a file
+#   that appears, shrinks or goes away included, so rotating a log does not end
+#   the command. `SECONDS` counts whole seconds and may tick at once, so a limit
+#   counts as passed only once more seconds than it have gone by.
+# @arg $1 string Name of the variable receiving the limit that elapsed, `total` or `idle`
+# @arg $2 number Process ID of the command
+# @arg $3 number Seconds to allow in all, or `0` for no such limit
+# @arg $4 number Seconds to allow without activity
+# @arg $@ string Files to watch
+# @exitcode 0 A limit elapsed
+# @exitcode 1 The command ended first
+# @set The named variable
+# @internal
+#######################################
+function __dybatpho_process_timeout_watch_idle {
+  local -n __dybatpho_process_idle_reason="$1"
+  local pid="$2" total="$3" idle="$4" start="${SECONDS}" active="${SECONDS}" sizes="" now
+  shift 4
+  while kill -0 "${pid}" 2> /dev/null; do
+    now="$(__dybatpho_file_stat_each '%s' '%z' "$@" 2> /dev/null)" || true
+    if [[ "${now}" != "${sizes}" ]]; then
+      sizes="${now}"
+      active="${SECONDS}"
+    fi
+    if ((total > 0 && SECONDS - start > total)); then
+      __dybatpho_process_idle_reason=total
+      return 0
+    elif ((SECONDS - active > idle)); then
+      __dybatpho_process_idle_reason=idle
+      return 0
+    fi
+    sleep 0.5 || return 1
+  done
+  return 1
+}
+
+#######################################
+# @description Pass on what a timed command writes to its two output files, to
+#   standard output and standard error, until the marker is gone, and then what
+#   is left. Only the bytes the files held when they were measured are copied,
+#   so a process left behind that keeps writing cannot keep this one going.
+# @arg $1 string Marker file, removed once the command has ended
+# @arg $2 string File the command's standard output goes to
+# @arg $3 string File the command's standard error goes to
+# @stdout The command's standard output
+# @stderr The command's standard error
+# @internal
+#######################################
+function __dybatpho_process_timeout_relay {
+  local out_sent=0 err_sent=0 last=false
+  local -a sizes
+  while :; do
+    [[ -e "$1" ]] || last=true
+    mapfile -t sizes < <(__dybatpho_file_stat_each '%s' '%z' "$2" "$3" 2> /dev/null)
+    if ((${sizes[0]:-0} > out_sent)); then
+      { tail -c "+$((out_sent + 1))" "$2" | head -c "$((sizes[0] - out_sent))"; } 2> /dev/null || true
+      out_sent="${sizes[0]}"
+    fi
+    if ((${sizes[1]:-0} > err_sent)); then
+      { tail -c "+$((err_sent + 1))" "$3" | head -c "$((sizes[1] - err_sent))" >&2; } || true
+      err_sent="${sizes[1]}"
+    fi
+    [[ "${last}" == false ]] || return 0
+    sleep 0.2 || true
+  done
+}
+
+#######################################
+# @description Give a timed command its standard streams and signals, then run
+#   it. Runs in the background job, so nothing here reaches the caller; it reads
+#   the settings of `dybatpho::run_with_timeout` and declares nothing, so the
+#   command sees the caller's variables.
+# @arg $@ string Command and arguments
+# @exitcode * Exit code of the command
+# @internal
+#######################################
+function __dybatpho_process_timeout_command {
+  if [[ "${__dybatpho_process_timeout_foreground}" == true ]]; then
+    # Without job control a background job starts with INT and QUIT ignored.
+    # dyshellint disable=BSG055 this runs in the background job, so the caller keeps its handler
+    __dybatpho_process_traps_ignored "${__dybatpho_process_timeout_traps}" INT || trap - INT
+    # dyshellint disable=BSG055 this runs in the background job, so the caller keeps its handler
+    __dybatpho_process_traps_ignored "${__dybatpho_process_timeout_traps}" QUIT || trap - QUIT
+  fi
+  [[ "${__dybatpho_process_timeout_stdin_null}" == false ]] || exec < /dev/null
+  [[ -z "${__dybatpho_process_timeout_out}" ]] || exec >> "${__dybatpho_process_timeout_out}"
+  [[ -z "${__dybatpho_process_timeout_err}" ]] || exec 2>> "${__dybatpho_process_timeout_err}"
+  "$@"
 }
 
 #######################################
@@ -859,6 +959,9 @@ function __dybatpho_process_timeout_watch {
 #######################################
 function __dybatpho_process_signal_job {
   [[ -n "${1-}" && -n "${2-}" ]] || return 0
+  # The terminal sends its Ctrl-C to a command in the foreground itself; a
+  # second INT would read as the user insisting.
+  [[ "${__dybatpho_process_timeout_foreground-}" != true || "$1" != INT ]] || return 0
   kill -s "$1" -- "-$2" 2> /dev/null || kill -s "$1" "$2" 2> /dev/null || true
 }
 
@@ -896,6 +999,123 @@ function __dybatpho_process_wait_job_into {
 }
 
 #######################################
+# @description Start the command of the timeout fallback, and leave job control
+#   on for the processes that watch it.
+# @arg $@ string Command and arguments
+# @set __dybatpho_process_timeout_pid
+# @internal
+#######################################
+function __dybatpho_process_timeout_start {
+  set -m
+  [[ "${__dybatpho_process_timeout_foreground}" == false ]] || set +m
+
+  # On Bash 5.1 a function ending with `return` in a background job that set an
+  # EXIT trap, as a temporary file does, reported 0 whatever it returned; a
+  # subshell of its own keeps the status there. Elsewhere it is started bare: in
+  # that subshell an ERR trap fires on the function's own failure, and on Bash
+  # 4.3 that replaced its status.
+  if ((BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] == 1)); then
+    (__dybatpho_process_timeout_command "$@") <&0 &
+  else
+    __dybatpho_process_timeout_command "$@" <&0 &
+  fi
+  # Signals the caller's handler in `dybatpho::run_with_timeout` passes on.
+  __dybatpho_process_timeout_pid=$!
+  set -m
+  __dybatpho_process_signal_job "${__dybatpho_process_timeout_caught-}" "${__dybatpho_process_timeout_pid}"
+}
+
+#######################################
+# @description Call the `--on-start` function of a timed command, if there is
+#   one, and end the command when it fails. It runs in the caller's shell, with
+#   job control as the caller had it, and sees no variable of the library that
+#   is not prefixed.
+# @noargs
+# @exitcode 0 The function succeeded, or there is none
+# @exitcode * The status of the function
+# @internal
+#######################################
+function __dybatpho_process_timeout_hook {
+  [[ -n "${__dybatpho_process_timeout_on_start}" ]] || return 0
+  local __dybatpho_process_hook_status=0
+  [[ "${__dybatpho_process_fallback_monitor}" == "on" ]] || set +m
+  "${__dybatpho_process_timeout_on_start}" "${__dybatpho_process_timeout_pid}" || __dybatpho_process_hook_status=$?
+  set -m
+  ((__dybatpho_process_hook_status == 0)) \
+    || __dybatpho_process_end_job "${__dybatpho_process_timeout_pid}" "${__dybatpho_process_fallback_own_group}" \
+      "${__dybatpho_process_fallback_kill_after}"
+  return "${__dybatpho_process_hook_status}"
+}
+
+#######################################
+# @description End the watchdog of a command that finished in time.
+#   The watchdog is still sleeping on every run that did not time out. It
+#   leads its own process group where job control gives it one, and the
+#   whole group is ended, so its `sleep` does not linger for the rest of the
+#   limit; inside `$(...)` there is no group of its own, and the subshell
+#   alone is signalled.
+#
+#   With SIGKILL, not SIGTERM: a command that returns at once has the
+#   watchdog ended moments after it was forked, and a Bash subshell that
+#   SIGTERM reaches that early still runs the EXIT trap it inherited, so the
+#   caller's own cleanup ran a second time, in the watchdog, while the caller
+#   went on. The watchdog has nothing to clean up, and SIGKILL runs no trap.
+#
+#   Disowned first: a shell with job control reports a job that SIGKILL ends
+#   as `Killed: 9` on the caller's stderr, which macOS Bash did. Bash still
+#   reaps it, so no zombie is left.
+# @arg $1 number Process ID of the watchdog
+# @internal
+#######################################
+function __dybatpho_process_timeout_unwatch {
+  disown "$1" 2> /dev/null || true
+  kill -KILL -- "-$1" 2> /dev/null || kill -KILL "$1" 2> /dev/null || true
+}
+
+#######################################
+# @description Wait for the relay to pass on what is left of the command's
+#   output, now that the marker is gone, and remove the files it read.
+# @arg $1 number Process ID of the relay
+# @internal
+#######################################
+function __dybatpho_process_timeout_end_relay {
+  # shellcheck disable=SC2034 # only the wait matters
+  local relayed
+  __dybatpho_process_wait_job_into relayed "$1"
+  rm -f -- "${__dybatpho_process_timeout_out}" "${__dybatpho_process_timeout_err}" &> /dev/null || true
+  __dybatpho_process_forget_cleanup "${__dybatpho_process_timeout_out}"
+  __dybatpho_process_forget_cleanup "${__dybatpho_process_timeout_err}"
+}
+
+#######################################
+# @description Start the watchdog of a timed command when it has a limit, and
+#   the relay when its output is watched. Both read and set the variables of
+#   the timeout fallback.
+# @noargs
+# @set __dybatpho_process_fallback_watchdog
+# @set __dybatpho_process_fallback_relay
+# @internal
+#######################################
+function __dybatpho_process_timeout_guard {
+  # The watchdog writes nothing, and holds none of the caller's streams: its
+  # `sleep` can outlive it, and one holding the caller's output open kept
+  # `$(dybatpho::run_with_timeout 30 fn)`, or a pipe out of it, waiting for the
+  # whole limit however soon `fn` returned.
+  if ((__dybatpho_process_fallback_seconds > 0)) || [[ -n "${__dybatpho_process_timeout_idle}" ]]; then
+    __dybatpho_process_timeout_watch "${__dybatpho_process_timeout_pid}" "${__dybatpho_process_fallback_seconds}" \
+      "${__dybatpho_process_fallback_kill_after}" "${__dybatpho_process_fallback_marker}" \
+      "${__dybatpho_process_fallback_own_group}" "${__dybatpho_process_timeout_idle}" \
+      ${__dybatpho_process_fallback_files[@]+"${__dybatpho_process_fallback_files[@]}"} < /dev/null &> /dev/null &
+    __dybatpho_process_fallback_watchdog=$!
+  fi
+  if [[ -n "${__dybatpho_process_fallback_relay}" ]]; then
+    __dybatpho_process_timeout_relay "${__dybatpho_process_fallback_marker}" \
+      "${__dybatpho_process_timeout_out}" "${__dybatpho_process_timeout_err}" < /dev/null &
+    __dybatpho_process_fallback_relay=$!
+  fi
+}
+
+#######################################
 # @description Run a command under a time limit without the `timeout` binary.
 #   The command runs under job control so it leads its own process group, and a
 #   watchdog subshell ends that group once the limit elapses. The watchdog
@@ -921,73 +1141,62 @@ function __dybatpho_process_timeout_fallback {
   # putting something in it, so an empty marker means the command finished in
   # time.
 
+  # Without files to watch, the idle limit watches the command's own output:
+  # it goes to two files, and a relay passes them on. A pipe instead would stay
+  # open for as long as any process the command left behind held it.
+  local __dybatpho_process_fallback_relay=""
+  local -a __dybatpho_process_fallback_files=(
+    ${__dybatpho_process_timeout_watched[@]+"${__dybatpho_process_timeout_watched[@]}"})
+  if [[ -n "${__dybatpho_process_timeout_idle}" ]] && ((${#__dybatpho_process_fallback_files[@]} == 0)); then
+    __dybatpho_create_temp_into __dybatpho_process_timeout_out ".out" "timeout"
+    __dybatpho_create_temp_into __dybatpho_process_timeout_err ".err" "timeout"
+    __dybatpho_process_fallback_files=("${__dybatpho_process_timeout_out}" "${__dybatpho_process_timeout_err}")
+    __dybatpho_process_fallback_relay=wanted
+  fi
+
   # Job control is what gives the command its own process group; it is restored
-  # afterwards so the caller's shell is left as it was found.
-  local __dybatpho_process_fallback_monitor="off"
+  # afterwards so the caller's shell is left as it was found. A command for the
+  # foreground stays in the caller's group, the one the terminal listens to.
+  local __dybatpho_process_fallback_monitor="off" __dybatpho_process_fallback_own_group=true
+  [[ "${__dybatpho_process_timeout_foreground}" == false ]] || __dybatpho_process_fallback_own_group=false
   case "$-" in
     *m*) __dybatpho_process_fallback_monitor="on" ;;
     *) ;; # kcov(skip) - a case arm with no command has nothing for the trap to fire on
   esac
-  set -m
+  __dybatpho_process_timeout_start "$@"
 
-  # On Bash 5.1 a function ending with `return` in a background job that set an
-  # EXIT trap, as a temporary file does, reported 0 whatever it returned; a
-  # subshell of its own keeps the status there. Elsewhere it is started bare: in
-  # that subshell an ERR trap fires on the function's own failure, and on Bash
-  # 4.3 that replaced its status.
-  if ((BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] == 1)); then
-    ("$@") &
-  else
-    "$@" &
-  fi
-  local command_pid=$!
-  # Signals the caller's handler in `dybatpho::run_with_timeout` passes on.
-  __dybatpho_process_timeout_pid="${command_pid}"
-  __dybatpho_process_signal_job "${__dybatpho_process_timeout_caught-}" "${command_pid}"
+  local __dybatpho_process_fallback_watchdog=""
+  __dybatpho_process_timeout_guard
 
-  # The watchdog writes nothing, and holds none of the caller's streams: its
-  # `sleep` can outlive it, and one holding the caller's output open kept
-  # `$(dybatpho::run_with_timeout 30 fn)`, or a pipe out of it, waiting for the
-  # whole limit however soon `fn` returned.
-  __dybatpho_process_timeout_watch "${command_pid}" "${__dybatpho_process_fallback_seconds}" \
-    "${__dybatpho_process_fallback_kill_after}" "${__dybatpho_process_fallback_marker}" < /dev/null &> /dev/null &
-  local watchdog_pid=$!
+  local __dybatpho_process_fallback_hook=0
+  __dybatpho_process_timeout_hook || __dybatpho_process_fallback_hook=$?
 
-  local status
-  __dybatpho_process_wait_job_into status "${command_pid}"
+  local __dybatpho_process_fallback_status
+  __dybatpho_process_wait_job_into __dybatpho_process_fallback_status "${__dybatpho_process_timeout_pid}"
 
   if [[ -s "${__dybatpho_process_fallback_marker}" ]]; then
     # The watchdog fired and is ending the command's group; it is left to
     # finish, SIGKILL included, rather than cut off half way.
-    wait "${watchdog_pid}" 2> /dev/null || true
-  else
-    # The watchdog is still sleeping on every run that did not time out. It
-    # leads its own process group where job control gives it one, and the
-    # whole group is ended, so its `sleep` does not linger for the rest of the
-    # limit; inside `$(...)` there is no group of its own, and the subshell
-    # alone is signalled.
-    #
-    # With SIGKILL, not SIGTERM: a command that returns at once has the
-    # watchdog ended moments after it was forked, and a Bash subshell that
-    # SIGTERM reaches that early still runs the EXIT trap it inherited, so the
-    # caller's own cleanup ran a second time, in the watchdog, while the caller
-    # went on. The watchdog has nothing to clean up, and SIGKILL runs no trap.
-    #
-    # Disowned first: a shell with job control reports a job that SIGKILL ends
-    # as `Killed: 9` on the caller's stderr, which macOS Bash did. Bash still
-    # reaps it, so no zombie is left.
-    disown "${watchdog_pid}" 2> /dev/null || true
-    kill -KILL -- "-${watchdog_pid}" 2> /dev/null || kill -KILL "${watchdog_pid}" 2> /dev/null || true
+    wait "${__dybatpho_process_fallback_watchdog}" 2> /dev/null || true
+  elif [[ -n "${__dybatpho_process_fallback_watchdog}" ]]; then
+    __dybatpho_process_timeout_unwatch "${__dybatpho_process_fallback_watchdog}"
   fi
 
-  [[ "${__dybatpho_process_fallback_monitor}" == "on" ]] || set +m
-
-  local timed_out=false
-  [[ -s "${__dybatpho_process_fallback_marker}" ]] && timed_out=true
+  local __dybatpho_process_fallback_reason=""
+  read -r __dybatpho_process_fallback_reason 2> /dev/null < "${__dybatpho_process_fallback_marker}" || true
   rm -f -- "${__dybatpho_process_fallback_marker}" &> /dev/null || true
   __dybatpho_process_forget_cleanup "${__dybatpho_process_fallback_marker}"
-  [[ "${timed_out}" == true ]] && return 124
-  return "${status}"
+  if [[ -n "${__dybatpho_process_fallback_relay}" ]]; then
+    __dybatpho_process_timeout_end_relay "${__dybatpho_process_fallback_relay}"
+  fi
+  [[ "${__dybatpho_process_fallback_monitor}" == "on" ]] || set +m
+
+  ((__dybatpho_process_fallback_hook == 0)) || return "${__dybatpho_process_fallback_hook}"
+  if [[ -n "${__dybatpho_process_fallback_reason}" ]]; then
+    __dybatpho_process_timeout_reason="${__dybatpho_process_fallback_reason}"
+    return 124
+  fi
+  return "${__dybatpho_process_fallback_status}"
 }
 
 #######################################
@@ -1007,6 +1216,13 @@ function __dybatpho_process_timeout_fallback {
 #   again in the script once the command has ended, so the script stops -- or
 #   its own handler runs -- as it would without a time limit. A signal the
 #   script ignores stays ignored, for the command as well.
+#
+#   `--idle` adds a second limit, on how long the command may go without
+#   producing anything: the files named with `--watch` keeping their size, or,
+#   without one, the command writing no output. In that second case its output
+#   goes through temporary files, so the command does not see a terminal, and
+#   its standard output and standard error are passed on moments later, each in
+#   order but not in order with each other.
 # @example
 #   dybatpho::run_with_timeout 30 curl -fsSL https://example.com
 #
@@ -1019,32 +1235,137 @@ function __dybatpho_process_timeout_fallback {
 #     (($? == 124)) && dybatpho::die "Deploy did not finish in 30s"
 #   }
 #
-# @arg $1 number Seconds to allow, or `0` to run without a limit
+# @example
+#   # An hour at most, and no more than a minute without a word.
+#   dybatpho::run_with_timeout --idle 60 --why reason 3600 ./import.sh \
+#     || dybatpho::die "Import stopped: ${reason:-failed}"
+#
+# @arg $1 string? Options, before the seconds
+# @arg $2 number Seconds to allow, or `0` to run without a total limit
 # @arg $@ string Command and arguments
+# @option --idle <seconds> End the command once nothing it is watched for has changed for this long; like the total
+#   limit then, it ends the command up to two seconds late, never early
+# @option --watch <file> With `--idle`, watch the size of this file instead of the command's output; repeatable, and
+#   the file need not exist yet
+# @option --stdin-null Give the command `/dev/null` as standard input instead of the caller's
+# @option --foreground Keep the command in the script's process group, for one that needs the terminal; a limit then
+#   ends the command alone, not what it started, and `--idle` needs `--watch`
+# @option --on-start <function> Call this in the caller's shell with the command's process ID once it has started; a
+#   failure of it ends the command, and its status is returned
+# @option --why <variable> Set to the limit that ended the command, `total` or `idle`, or to nothing
+# @set The variable named with `--why`
 # @env DYBATPHO_TIMEOUT_KILL_AFTER number [default: 5] Seconds between SIGTERM and SIGKILL
 # @exitcode 124 The command was still running when the limit elapsed
 # @exitcode * Exit code of the command
 # @tip Compare the exit code against 124 to tell a timeout apart from a command that failed on its own
 #######################################
 function dybatpho::run_with_timeout {
+  local __dybatpho_process_timeout_idle="" __dybatpho_process_timeout_stdin_null=false
+  local __dybatpho_process_timeout_foreground=false __dybatpho_process_timeout_on_start=""
+  local __dybatpho_process_timeout_why="" __dybatpho_process_timeout_reason=""
+  # Files the command's output goes to, or empty for the caller's streams.
+  local __dybatpho_process_timeout_out="" __dybatpho_process_timeout_err=""
+  local -a __dybatpho_process_timeout_watched=() __dybatpho_process_timeout_parsed=()
+  __dybatpho_helpers_options_into - __dybatpho_process_timeout_parsed \
+    '--idle=__dybatpho_process_timeout_idle:number --watch=__dybatpho_process_timeout_watched+:file
+      --stdin-null=__dybatpho_process_timeout_stdin_null --foreground=__dybatpho_process_timeout_foreground
+      --on-start=__dybatpho_process_timeout_on_start:function --why=__dybatpho_process_timeout_why:variable' \
+    leading '--?*' "${FUNCNAME[0]}: Unknown option '{option}'" "${FUNCNAME[0]}: {option} needs a {noun}" -- "$@"
+  shift "${__dybatpho_process_timeout_parsed[0]}"
+
   local __dybatpho_process_timeout_seconds
   dybatpho::expect_args __dybatpho_process_timeout_seconds -- "$@"
   shift
   (($#)) || dybatpho::die "${FUNCNAME[0]}: Expected: seconds command [args...]"
+  __dybatpho_process_timeout_check "${FUNCNAME[0]}"
+  __dybatpho_process_timeout_run "${FUNCNAME[0]}" "$@"
+}
+
+#######################################
+# @description Check the options of `dybatpho::run_with_timeout`, read from its
+#   variables.
+# @arg $1 string Public function the refusal is reported for
+# @exitcode 1 Stop the script on an option that cannot be used
+# @internal
+#######################################
+function __dybatpho_process_timeout_check {
+  [[ -z "${__dybatpho_process_timeout_why}" ]] || dybatpho::expect_ref "${__dybatpho_process_timeout_why}"
+  [[ -z "${__dybatpho_process_timeout_on_start}" ]] || dybatpho::is command "${__dybatpho_process_timeout_on_start}" \
+    || dybatpho::die "$1: --on-start names no function or command: '${__dybatpho_process_timeout_on_start}'"
+  if [[ -z "${__dybatpho_process_timeout_idle}" ]]; then
+    ((${#__dybatpho_process_timeout_watched[@]} == 0)) || dybatpho::die "$1: --watch needs --idle"
+    return 0
+  fi
+  [[ "${__dybatpho_process_timeout_idle}" =~ ^0*[1-9][0-9]{0,8}$ ]] \
+    || dybatpho::die "$1: --idle must be whole seconds above 0, got '${__dybatpho_process_timeout_idle}'"
+  __dybatpho_process_timeout_idle=$((10#${__dybatpho_process_timeout_idle}))
+  [[ "${__dybatpho_process_timeout_foreground}" == false ]] || ((${#__dybatpho_process_timeout_watched[@]} > 0)) \
+    || dybatpho::die "$1: --foreground with --idle needs --watch, as its output stays on the terminal"
+}
+
+#######################################
+# @description Run a program under the system `timeout`.
+# @arg $@ string Program and arguments
+# @set __dybatpho_process_timeout_pid
+# @set __dybatpho_process_timeout_status
+# @internal
+#######################################
+function __dybatpho_process_timeout_program {
+  # `timeout -k 0` never sends SIGKILL, where zero here means at once, as it
+  # does on the Bash path.
+  ((__dybatpho_process_timeout_kill_after > 0)) || __dybatpho_process_timeout_kill_after=0.01
+  # In the background, so the handlers run while it does; a background job
+  # starts with INT and QUIT ignored, which `timeout` would hand its command,
+  # and with standard input from /dev/null rather than the caller's.
+  (
+    __dybatpho_process_traps_ignored "${__dybatpho_process_timeout_traps}" INT || trap - INT
+    __dybatpho_process_traps_ignored "${__dybatpho_process_timeout_traps}" QUIT || trap - QUIT
+    [[ "${__dybatpho_process_timeout_stdin_null}" == false ]] || exec < /dev/null
+    exec timeout -k "${__dybatpho_process_timeout_kill_after}" "${__dybatpho_process_timeout_seconds}" "$@"
+  ) <&0 &
+  __dybatpho_process_timeout_pid=$!
+  __dybatpho_process_signal_job "${__dybatpho_process_timeout_caught}" "${__dybatpho_process_timeout_pid}"
+  __dybatpho_process_wait_job_into __dybatpho_process_timeout_status "${__dybatpho_process_timeout_pid}"
+}
+
+#######################################
+# @description Run a command under the limits held in the variables of
+#   `dybatpho::run_with_timeout`.
+# @arg $1 string Public function a refusal is reported for
+# @arg $@ string Command and arguments
+# @exitcode 124 A limit elapsed
+# @exitcode * Exit code of the command, or of the `--on-start` function when it failed
+# @set The variable named with `--why`
+# @internal
+#######################################
+function __dybatpho_process_timeout_run {
+  local __dybatpho_process_timeout_caller="$1"
+  shift
   [[ "${__dybatpho_process_timeout_seconds}" =~ ^[0-9]{1,18}$ ]] \
-    || dybatpho::die \
-      "${FUNCNAME[0]}: Timeout must be a non-negative integer, got '${__dybatpho_process_timeout_seconds}'"
+    || dybatpho::die "${__dybatpho_process_timeout_caller}: Timeout must be a non-negative integer, got \
+'${__dybatpho_process_timeout_seconds}'"
 
   local __dybatpho_process_timeout_kill_after="${DYBATPHO_TIMEOUT_KILL_AFTER:-5}"
-  local __dybatpho_process_timeout_why="DYBATPHO_TIMEOUT_KILL_AFTER must be a non-negative integer"
   [[ "${__dybatpho_process_timeout_kill_after}" =~ ^[0-9]{1,18}$ ]] \
-    || dybatpho::die "${FUNCNAME[0]}: ${__dybatpho_process_timeout_why}, got '${__dybatpho_process_timeout_kill_after}'"
+    || dybatpho::die "${__dybatpho_process_timeout_caller}: DYBATPHO_TIMEOUT_KILL_AFTER must be a non-negative \
+integer, got '${__dybatpho_process_timeout_kill_after}'"
   __dybatpho_process_timeout_seconds=$((10#${__dybatpho_process_timeout_seconds}))
   __dybatpho_process_timeout_kill_after=$((10#${__dybatpho_process_timeout_kill_after}))
 
+  # These need the command's own process ID, or to know what ended it: `timeout`
+  # hides the first, and its 124 can be the command's own.
+  local __dybatpho_process_timeout_job=false
+  [[ -z "${__dybatpho_process_timeout_foreground#false}${__dybatpho_process_timeout_out}\
+${__dybatpho_process_timeout_idle}${__dybatpho_process_timeout_on_start}${__dybatpho_process_timeout_why}" ]] \
+    || __dybatpho_process_timeout_job=true
+
   # Zero is "no limit", the same meaning `timeout` gives it.
-  if ((__dybatpho_process_timeout_seconds == 0)); then
-    "$@"
+  if [[ "${__dybatpho_process_timeout_job}" == false ]] && ((__dybatpho_process_timeout_seconds == 0)); then
+    if [[ "${__dybatpho_process_timeout_stdin_null}" == true ]]; then
+      "$@" < /dev/null
+    else
+      "$@"
+    fi
     return $?
   fi
 
@@ -1069,27 +1390,17 @@ __dybatpho_process_signal_job ${__dybatpho_process_timeout_signal} \"\${__dybatp
       "${__dybatpho_process_timeout_signal}"
   done
 
-  if ! dybatpho::is function "$1" &> /dev/null \
+  if [[ "${__dybatpho_process_timeout_job}" == false ]] && ! dybatpho::is function "$1" &> /dev/null \
     && __dybatpho_process_has_timeout; then
-    # `timeout -k 0` never sends SIGKILL, where zero here means at once, as it
-    # does on the Bash path.
-    ((__dybatpho_process_timeout_kill_after > 0)) || __dybatpho_process_timeout_kill_after=0.01
-    # In the background, so the handlers run while it does; a background job
-    # starts with INT and QUIT ignored, which `timeout` would hand its command,
-    # and with standard input from /dev/null rather than the caller's.
-    (
-      __dybatpho_process_traps_ignored "${__dybatpho_process_timeout_traps}" INT || trap - INT
-      __dybatpho_process_traps_ignored "${__dybatpho_process_timeout_traps}" QUIT || trap - QUIT
-      exec timeout -k "${__dybatpho_process_timeout_kill_after}" "${__dybatpho_process_timeout_seconds}" "$@"
-    ) <&0 &
-    __dybatpho_process_timeout_pid=$!
-    __dybatpho_process_signal_job "${__dybatpho_process_timeout_caught}" "${__dybatpho_process_timeout_pid}"
-    __dybatpho_process_wait_job_into __dybatpho_process_timeout_status "${__dybatpho_process_timeout_pid}"
+    __dybatpho_process_timeout_program "$@"
   else
     __dybatpho_process_timeout_fallback "${__dybatpho_process_timeout_seconds}" \
       "${__dybatpho_process_timeout_kill_after}" "$@" || __dybatpho_process_timeout_status=$?
   fi
 
+  if [[ -n "${__dybatpho_process_timeout_why}" ]]; then
+    printf -v "${__dybatpho_process_timeout_why}" '%s' "${__dybatpho_process_timeout_reason}"
+  fi
   __dybatpho_process_traps_restore "${__dybatpho_process_timeout_traps}" HUP INT TERM QUIT
   if [[ -n "${__dybatpho_process_timeout_caught}" ]]; then
     kill -s "${__dybatpho_process_timeout_caught}" "${BASHPID}"

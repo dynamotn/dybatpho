@@ -13,6 +13,12 @@ Older releases are archived by major version: [5.x](docs/changelog/CHANGELOG-5.x
 
 ### Added
 
+- **`process` — `dybatpho::run_with_timeout` can stop a command that has gone
+  quiet.** `--idle <s>` ends it when it writes no output for that long, or when
+  the files named with `--watch` stop changing, and `--why <var>` tells `idle`
+  from `total`. `--stdin-null` closes its standard input, `--foreground` lets
+  it use the terminal, and `--on-start <function>` receives its process ID. The
+  options go before the seconds; calls without them work as before.
 - **`helpers` — `dybatpho::wait_until --jitter` and `--each <function>`**:
   backing off now follows the policy `retry` uses, with optional jitter so many
   waiters do not try at once; `--each` runs after every failed try and can end

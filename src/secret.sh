@@ -98,10 +98,10 @@ function __dybatpho_secret_mask_var {
   # the masking tests run these lines, unseen.
   __dybatpho_secret_trace_off __dybatpho_mask_trace
   # The placeholder is quoted in the loop, or Bash 5.2's `patsub_replacement` reads a `&` in it as the secret.
-  local -n __dybatpho_mask_target="${__dybatpho_mask_name}"                                                # kcov(skip)
-  local __dybatpho_mask_value                                                                              # kcov(skip)
-  local __dybatpho_mask_to="${DYBATPHO_SECRET_PLACEHOLDER}"                                                # kcov(skip)
-  for __dybatpho_mask_value in ${DYBATPHO_SECRET_VALUES[@]+"${DYBATPHO_SECRET_VALUES[@]}"}; do             # kcov(skip)
+  local -n __dybatpho_mask_target="${__dybatpho_mask_name}"                                    # kcov(skip)
+  local __dybatpho_mask_value                                                                  # kcov(skip)
+  local __dybatpho_mask_to="${DYBATPHO_SECRET_PLACEHOLDER}"                                    # kcov(skip)
+  for __dybatpho_mask_value in ${DYBATPHO_SECRET_VALUES[@]+"${DYBATPHO_SECRET_VALUES[@]}"}; do # kcov(skip)
     __dybatpho_mask_target="${__dybatpho_mask_target//"${__dybatpho_mask_value}"/"${__dybatpho_mask_to}"}" # kcov(skip)
   done
   __dybatpho_secret_trace_on "${__dybatpho_mask_trace}" # kcov(skip)
@@ -385,7 +385,7 @@ function dybatpho::secret_from_env {
   # kcov reads the trace, which is off from here to `__dybatpho_secret_trace_on`:
   # the `dybatpho::secret_from_env` tests run these lines, unseen.
   __dybatpho_secret_trace_off __dybatpho_secret_trace
-  if [[ -z "${!__dybatpho_secret_name:-}" ]]; then                                           # kcov(skip)
+  if [[ -z "${!__dybatpho_secret_name:-}" ]]; then # kcov(skip)
     dybatpho::die "Environment variable \`${__dybatpho_secret_name}\` isn't set or is empty" # kcov(skip)
   fi
   local -n __dybatpho_secret_dest="${__dybatpho_secret_var}" # kcov(skip)
@@ -394,12 +394,12 @@ function dybatpho::secret_from_env {
   if [[ "${__dybatpho_secret_mode}" == unset ]]; then        # kcov(skip)
     # The same name holds the copy, so it only stops being inherited.
     if [[ "${__dybatpho_secret_name}" == "${__dybatpho_secret_var}" ]]; then # kcov(skip)
-      export -n "${__dybatpho_secret_name?}"                                 # kcov(skip)
-    else                                                                     # kcov(skip)
-      unset -v "${__dybatpho_secret_name}"                                   # kcov(skip)
-    fi                                                                       # kcov(skip)
-  fi                                                                         # kcov(skip)
-  __dybatpho_secret_trace_on "${__dybatpho_secret_trace}"                    # kcov(skip)
+      export -n "${__dybatpho_secret_name?}" # kcov(skip)
+    else # kcov(skip)
+      unset -v "${__dybatpho_secret_name}" # kcov(skip)
+    fi # kcov(skip)
+  fi                                                      # kcov(skip)
+  __dybatpho_secret_trace_on "${__dybatpho_secret_trace}" # kcov(skip)
   return 0
 }
 
@@ -486,7 +486,7 @@ function dybatpho::secret_write_file {
   # kcov reads the trace, which is off from here to `__dybatpho_secret_trace_on`:
   # "secret_write_file and secret_wipe keep the value out of a set -x trace" runs these lines, unseen.
   __dybatpho_secret_trace_off __dybatpho_secret_write_trace
-  if [[ -z "${__dybatpho_secret_source:-}" ]]; then                                # kcov(skip)
+  if [[ -z "${__dybatpho_secret_source:-}" ]]; then # kcov(skip)
     dybatpho::die "${FUNCNAME[0]}: Variable \`${__dybatpho_secret_var}\` is empty" # kcov(skip)
   fi
   __dybatpho_secret_trace_on "${__dybatpho_secret_write_trace}" # kcov(skip)
@@ -552,8 +552,8 @@ function dybatpho::secret_with_file {
   # kcov reads the trace, which is off from here to `__dybatpho_secret_trace_on`:
   # the `dybatpho::secret_with_file` tests run these lines, unseen.
   __dybatpho_secret_trace_off __dybatpho_secret_wf_trace
-  local -n __dybatpho_secret_source="${__dybatpho_secret_var}"                     # kcov(skip)
-  if [[ -z "${__dybatpho_secret_source:-}" ]]; then                                # kcov(skip)
+  local -n __dybatpho_secret_source="${__dybatpho_secret_var}" # kcov(skip)
+  if [[ -z "${__dybatpho_secret_source:-}" ]]; then            # kcov(skip)
     dybatpho::die "${FUNCNAME[0]}: Variable \`${__dybatpho_secret_var}\` is empty" # kcov(skip)
   fi
   # Read before any other local exists: the nameref resolves at each use, and a
@@ -578,9 +578,9 @@ function dybatpho::secret_with_file {
     # kcov(enabled)
   fi
 
-  local -a __dybatpho_secret_wf_command=()                                                                  # kcov(skip)
-  local __dybatpho_secret_wf_argument                                                                       # kcov(skip)
-  for __dybatpho_secret_wf_argument in "$@"; do                                                             # kcov(skip)
+  local -a __dybatpho_secret_wf_command=()      # kcov(skip)
+  local __dybatpho_secret_wf_argument           # kcov(skip)
+  for __dybatpho_secret_wf_argument in "$@"; do # kcov(skip)
     __dybatpho_secret_wf_command+=("${__dybatpho_secret_wf_argument//\{\}/"${__dybatpho_secret_wf_path}"}") # kcov(skip)
   done
 
@@ -628,7 +628,7 @@ function dybatpho::secret_wipe {
     # kcov reads the trace, which is off from here to `__dybatpho_secret_trace_on`:
     # "secret_write_file and secret_wipe keep the value out of a set -x trace" runs these lines, unseen.
     __dybatpho_secret_trace_off __dybatpho_secret_wipe_trace
-    if [[ -n "${__dybatpho_secret_target}" ]]; then                              # kcov(skip)
+    if [[ -n "${__dybatpho_secret_target}" ]]; then # kcov(skip)
       printf -v __dybatpho_secret_target '%*s' "${#__dybatpho_secret_target}" '' # kcov(skip)
     fi
     __dybatpho_secret_trace_on "${__dybatpho_secret_wipe_trace}" # kcov(skip)

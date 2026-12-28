@@ -43,8 +43,8 @@ for __dybatpho_helper_lib in support assert file; do
   for __dybatpho_helper_line in ${__dybatpho_helper_lines[@]+"${__dybatpho_helper_lines[@]}"}; do
     if [[ "${__dybatpho_helper_line}" =~ ${__dybatpho_helper_pattern} ]]; then
       __dybatpho_helper_parts+=("${__dybatpho_helper_lib}/${BASH_REMATCH[1]}")
-    elif [[ ! "${__dybatpho_helper_line}" =~ ^[[:space:]]*(#.*)?$ &&
-      "${__dybatpho_helper_line}" != BATS_SAVED_PATH=* ]]; then
+    elif [[ ! "${__dybatpho_helper_line}" =~ ^[[:space:]]*(#.*)?$
+      && "${__dybatpho_helper_line}" != BATS_SAVED_PATH=* ]]; then
       __dybatpho_helper_parts=("${__dybatpho_helper_lib}/load.bash")
       break
     fi

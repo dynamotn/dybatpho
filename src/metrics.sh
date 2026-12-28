@@ -328,8 +328,8 @@ function __dybatpho_metrics_need {
 # @internal
 #######################################
 function __dybatpho_metrics_validate_quantiles {
-  if [[ -n "${__dybatpho_metrics_quantiles_ok}" &&
-    "${__dybatpho_metrics_quantiles_ok}" == "${DYBATPHO_METRICS_QUANTILES}" ]]; then
+  if [[ -n "${__dybatpho_metrics_quantiles_ok}"
+    && "${__dybatpho_metrics_quantiles_ok}" == "${DYBATPHO_METRICS_QUANTILES}" ]]; then
     return 0
   fi
   local quantile below above

@@ -317,16 +317,16 @@ function __dybatpho_forge_token_into {
   # coverage from that same trace, so the lines run while it is suspended carry
   # `kcov(skip)`; the `dybatpho::forge_token` tests run each of them.
   __dybatpho_network_trace_off __dybatpho_forge_token_trace
-  local __dybatpho_forge_token_value="${DYBATPHO_FORGE_TOKEN}"                     # kcov(skip)
-  if [[ -z "${__dybatpho_forge_token_value}" ]]; then                              # kcov(skip)
-    case "${__dybatpho_forge_token_kind}" in                                       # kcov(skip)
+  local __dybatpho_forge_token_value="${DYBATPHO_FORGE_TOKEN}" # kcov(skip)
+  if [[ -z "${__dybatpho_forge_token_value}" ]]; then          # kcov(skip)
+    case "${__dybatpho_forge_token_kind}" in # kcov(skip)
       github) __dybatpho_forge_token_value="${GITHUB_TOKEN:-${GH_TOKEN:-}}" ;;     # kcov(skip)
       gitlab) __dybatpho_forge_token_value="${GITLAB_TOKEN:-${CI_JOB_TOKEN:-}}" ;; # kcov(skip)
       *) ;;                                                                        # kcov(skip)
     esac
   fi
 
-  if [[ -z "${__dybatpho_forge_token_value}" ]]; then                                           # kcov(skip)
+  if [[ -z "${__dybatpho_forge_token_value}" ]]; then # kcov(skip)
     local __dybatpho_forge_token_vars                                                           # kcov(skip)
     __dybatpho_forge_token_vars=$(__dybatpho_forge_token_vars "${__dybatpho_forge_token_kind}") # kcov(skip)
     __dybatpho_forge_token_vars="Set DYBATPHO_FORGE_TOKEN, or ${__dybatpho_forge_token_vars}"   # kcov(skip)

@@ -365,8 +365,8 @@ function __dybatpho_screen_index_into {
     # the answer.
     local __dybatpho_screen_i_k __dybatpho_screen_i_start=0 __dybatpho_screen_i_extra=0
     local __dybatpho_screen_i_count="${#__dybatpho_screen_map_index[@]}"
-    for ((__dybatpho_screen_i_k = 0;  \
-    __dybatpho_screen_i_k < __dybatpho_screen_i_count;  \
+    for ((__dybatpho_screen_i_k = 0;
+    __dybatpho_screen_i_k < __dybatpho_screen_i_count;
     __dybatpho_screen_i_k++)); do
       __dybatpho_screen_i_out=$((__dybatpho_screen_i_column - __dybatpho_screen_i_extra))
       ((__dybatpho_screen_i_out >= __dybatpho_screen_i_start)) \
@@ -1739,8 +1739,8 @@ function dybatpho::screen_list {
 
   local __dybatpho_screen_l_index __dybatpho_screen_l_source
   local __dybatpho_screen_l_marker __dybatpho_screen_l_padded __dybatpho_screen_l_row_style
-  for ((__dybatpho_screen_l_index = 0;  \
-  __dybatpho_screen_l_index < __dybatpho_screen_l_height;  \
+  for ((__dybatpho_screen_l_index = 0;
+  __dybatpho_screen_l_index < __dybatpho_screen_l_height;
   __dybatpho_screen_l_index++)); do
     __dybatpho_screen_l_source=$((__dybatpho_screen_l_offset + __dybatpho_screen_l_index))
     ((__dybatpho_screen_l_source < __dybatpho_screen_l_count)) || break
@@ -1844,8 +1844,8 @@ function dybatpho::screen_table {
     local __dybatpho_screen_tr_index __dybatpho_screen_tr_piece
     __dybatpho_string_split_into __dybatpho_screen_tr_cells "${__dybatpho_screen_tr_line}" "${delimiter}"
     __dybatpho_screen_tr_out=""
-    for ((__dybatpho_screen_tr_index = 0;  \
-    __dybatpho_screen_tr_index < column_count;  \
+    for ((__dybatpho_screen_tr_index = 0;
+    __dybatpho_screen_tr_index < column_count;
     __dybatpho_screen_tr_index++)); do
       __dybatpho_screen_align_into __dybatpho_screen_tr_piece \
         "${__dybatpho_screen_tr_cells[__dybatpho_screen_tr_index]-}" \

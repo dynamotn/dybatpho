@@ -493,8 +493,8 @@ function __dybatpho_text_strip_ansi_into {
       __dybatpho_text_strip_part="${__dybatpho_text_strip_parts[__dybatpho_text_strip_k]}"
       if [[ "${__dybatpho_text_strip_part}" =~ ${__dybatpho_text_strip_re} ]]; then
         __dybatpho_text_strip_part="${__dybatpho_text_strip_part:${#BASH_REMATCH[0]}}"
-      elif [[ "${__dybatpho_text_strip_part}" == ']'* &&
-        "${__dybatpho_text_strip_parts[__dybatpho_text_strip_k + 1]-}" == "\\"* ]]; then
+      elif [[ "${__dybatpho_text_strip_part}" == ']'*
+        && "${__dybatpho_text_strip_parts[__dybatpho_text_strip_k + 1]-}" == "\\"* ]]; then
         # An OSC ended by ESC \: the next part starts with the backslash.
         __dybatpho_text_strip_part="${__dybatpho_text_strip_parts[++__dybatpho_text_strip_k]:1}"
       else

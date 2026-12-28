@@ -1202,8 +1202,8 @@ function __dybatpho_log_codepoint_into {
     3) __dybatpho_log_cp_out=$((__dybatpho_log_cp_byte & 0x0F)) ;;
     *) __dybatpho_log_cp_out=$((__dybatpho_log_cp_byte & 0x07)) ;;
   esac
-  for ((__dybatpho_log_cp_index = 1;  \
-  __dybatpho_log_cp_index < ${#__dybatpho_log_cp_char};  \
+  for ((__dybatpho_log_cp_index = 1;
+  __dybatpho_log_cp_index < ${#__dybatpho_log_cp_char};
   __dybatpho_log_cp_index++)); do
     printf -v __dybatpho_log_cp_byte '%d' \
       "'${__dybatpho_log_cp_char:__dybatpho_log_cp_index:1}"

@@ -762,8 +762,8 @@ function __dybatpho_json_path_split {
   local __dybatpho_json_split_segment="" __dybatpho_json_split_char
   local __dybatpho_json_split_escaped=false __dybatpho_json_split_literal=false
   local __dybatpho_json_split_index
-  for ((__dybatpho_json_split_index = 0;  \
-  __dybatpho_json_split_index < ${#__dybatpho_json_split_path};  \
+  for ((__dybatpho_json_split_index = 0;
+  __dybatpho_json_split_index < ${#__dybatpho_json_split_path};
   __dybatpho_json_split_index++)); do
     __dybatpho_json_split_char="${__dybatpho_json_split_path:__dybatpho_json_split_index:1}"
     if [[ "${__dybatpho_json_split_escaped}" == true ]]; then

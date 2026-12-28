@@ -392,7 +392,7 @@ function __dybatpho_parallel_pool {
     *) ;; # kcov(skip) - a case arm with no command has nothing for the trap to fire on
   esac
   set -m
-  for ((__dybatpho_parallel_pool_index = 0; __dybatpho_parallel_pool_index < __dybatpho_parallel_pool_total;  \
+  for ((__dybatpho_parallel_pool_index = 0; __dybatpho_parallel_pool_index < __dybatpho_parallel_pool_total;
   __dybatpho_parallel_pool_index++)); do
     DYBATPHO_PARALLEL_STATUS[__dybatpho_parallel_pool_index]=""
   done
@@ -430,7 +430,7 @@ function __dybatpho_parallel_pool {
   # kcov(enabled)
 
   __dybatpho_parallel_progress start "${__dybatpho_parallel_pool_total}"
-  for ((__dybatpho_parallel_pool_index = 0; __dybatpho_parallel_pool_index < __dybatpho_parallel_pool_total;  \
+  for ((__dybatpho_parallel_pool_index = 0; __dybatpho_parallel_pool_index < __dybatpho_parallel_pool_total;
   __dybatpho_parallel_pool_index++)); do
     # Fail-fast leaves the remaining jobs unstarted, which the status of an
     # unstarted job records as empty rather than as a failure.
@@ -482,7 +482,7 @@ function __dybatpho_parallel_pool {
   for __dybatpho_parallel_pool_index in ${__dybatpho_parallel_terminated[@]+"${__dybatpho_parallel_terminated[@]}"}; do
     DYBATPHO_PARALLEL_STATUS[__dybatpho_parallel_pool_index]="terminated"
   done
-  for ((__dybatpho_parallel_pool_index = 0; __dybatpho_parallel_pool_index < __dybatpho_parallel_pool_total;  \
+  for ((__dybatpho_parallel_pool_index = 0; __dybatpho_parallel_pool_index < __dybatpho_parallel_pool_total;
   __dybatpho_parallel_pool_index++)); do
     local __dybatpho_parallel_pool_file="${__dybatpho_parallel_pool_directory}/${__dybatpho_parallel_pool_index}.status"
     [[ -f "${__dybatpho_parallel_pool_file}" ]] || continue

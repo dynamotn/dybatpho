@@ -535,10 +535,10 @@ function dybatpho::is_container {
   [[ -n "${container:-}" || -n "${KUBERNETES_SERVICE_HOST:-}" ]] && return 0 # kcov(skip)
   # Nothing above is guaranteed, so the control groups of PID 1 are the last
   # word: in a container they name the runtime that created them.
-  local line                                                                 # kcov(skip)
-  if [[ -r /proc/1/cgroup ]]; then                                           # kcov(skip)
-    while IFS= read -r line || [[ -n "${line}" ]]; do                        # kcov(skip)
-      case "${line}" in                                                      # kcov(skip)
+  local line                       # kcov(skip)
+  if [[ -r /proc/1/cgroup ]]; then # kcov(skip)
+    while IFS= read -r line || [[ -n "${line}" ]]; do # kcov(skip)
+      case "${line}" in # kcov(skip)
         *docker* | *containerd* | *kubepods* | *libpod* | *lxc*) return 0 ;; # kcov(skip)
         *) ;;                                                                # kcov(skip)
       esac

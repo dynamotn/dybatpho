@@ -931,8 +931,8 @@ function __dybatpho_tui_menu_fallback {
       ((__dybatpho_tui_fb_token >= 1 && __dybatpho_tui_fb_token <= ${#__dybatpho_tui_fb_items[@]})) || continue
       __dybatpho_tui_fb_wanted["${__dybatpho_tui_fb_token}"]=1
     done
-    for ((__dybatpho_tui_fb_index = 1;  \
-    __dybatpho_tui_fb_index <= ${#__dybatpho_tui_fb_items[@]};  \
+    for ((__dybatpho_tui_fb_index = 1;
+    __dybatpho_tui_fb_index <= ${#__dybatpho_tui_fb_items[@]};
     __dybatpho_tui_fb_index++)); do
       [[ -n "${__dybatpho_tui_fb_wanted[${__dybatpho_tui_fb_index}]-}" ]] || continue
       __dybatpho_tui_fb_chosen+=("${__dybatpho_tui_fb_index}")
@@ -995,8 +995,8 @@ function __dybatpho_tui_menu_interactive {
   local -a __dybatpho_tui_menu_checked=() __dybatpho_tui_menu_defaults=()
   local __dybatpho_tui_menu_index
 
-  for ((__dybatpho_tui_menu_index = 0;  \
-  __dybatpho_tui_menu_index < __dybatpho_tui_menu_count;  \
+  for ((__dybatpho_tui_menu_index = 0;
+  __dybatpho_tui_menu_index < __dybatpho_tui_menu_count;
   __dybatpho_tui_menu_index++)); do
     __dybatpho_tui_menu_checked[__dybatpho_tui_menu_index]=0
   done
@@ -1059,8 +1059,8 @@ function __dybatpho_tui_menu_interactive {
       "${__dybatpho_tui_menu_title}" "${__dybatpho_tui_menu_reset}" >&2
     __dybatpho_tui_menu_drawn=$((__dybatpho_tui_menu_drawn + 1))
 
-    for ((__dybatpho_tui_menu_index = __dybatpho_tui_menu_top;  \
-    __dybatpho_tui_menu_index < __dybatpho_tui_menu_top + __dybatpho_tui_menu_window;  \
+    for ((__dybatpho_tui_menu_index = __dybatpho_tui_menu_top;
+    __dybatpho_tui_menu_index < __dybatpho_tui_menu_top + __dybatpho_tui_menu_window;
     __dybatpho_tui_menu_index++)); do
       if ((__dybatpho_tui_menu_index == __dybatpho_tui_menu_cursor)); then
         __dybatpho_tui_menu_pointer="${DYBATPHO_TUI_POINTER}"
@@ -1115,16 +1115,16 @@ function __dybatpho_tui_menu_interactive {
         ;;
       char:a)
         dybatpho::is true "${__dybatpho_tui_menu_multiple}" || continue
-        for ((__dybatpho_tui_menu_index = 0;  \
-        __dybatpho_tui_menu_index < __dybatpho_tui_menu_count;  \
+        for ((__dybatpho_tui_menu_index = 0;
+        __dybatpho_tui_menu_index < __dybatpho_tui_menu_count;
         __dybatpho_tui_menu_index++)); do
           __dybatpho_tui_menu_checked[__dybatpho_tui_menu_index]=1
         done
         ;;
       char:n)
         dybatpho::is true "${__dybatpho_tui_menu_multiple}" || continue
-        for ((__dybatpho_tui_menu_index = 0;  \
-        __dybatpho_tui_menu_index < __dybatpho_tui_menu_count;  \
+        for ((__dybatpho_tui_menu_index = 0;
+        __dybatpho_tui_menu_index < __dybatpho_tui_menu_count;
         __dybatpho_tui_menu_index++)); do
           __dybatpho_tui_menu_checked[__dybatpho_tui_menu_index]=0
         done
@@ -1137,8 +1137,8 @@ function __dybatpho_tui_menu_interactive {
 
   # Erase the widget so the transcript keeps the answer rather than the menu.
   printf '\033[%dA' "${__dybatpho_tui_menu_drawn}" >&2
-  for ((__dybatpho_tui_menu_index = 0;  \
-  __dybatpho_tui_menu_index < __dybatpho_tui_menu_drawn;  \
+  for ((__dybatpho_tui_menu_index = 0;
+  __dybatpho_tui_menu_index < __dybatpho_tui_menu_drawn;
   __dybatpho_tui_menu_index++)); do
     printf '\r\033[K\n' >&2
   done
@@ -1158,8 +1158,8 @@ function __dybatpho_tui_menu_interactive {
   __dybatpho_log_visible_into __dybatpho_tui_menu_prompt_shown "${__dybatpho_tui_menu_prompt}"
   # shellcheck disable=SC2178,SC2128,SC2034 # one nameref serves both shapes; only the matching branch runs
   if dybatpho::is true "${__dybatpho_tui_menu_multiple}"; then
-    for ((__dybatpho_tui_menu_index = 0;  \
-    __dybatpho_tui_menu_index < __dybatpho_tui_menu_count;  \
+    for ((__dybatpho_tui_menu_index = 0;
+    __dybatpho_tui_menu_index < __dybatpho_tui_menu_count;
     __dybatpho_tui_menu_index++)); do
       ((__dybatpho_tui_menu_checked[__dybatpho_tui_menu_index] == 1)) || continue
       __dybatpho_tui_menu_selected+=("${__dybatpho_tui_menu_items[__dybatpho_tui_menu_index]}")

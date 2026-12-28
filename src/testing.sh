@@ -845,7 +845,7 @@ function dybatpho::benchmark {
 
   local __dybatpho_test_bench_run __dybatpho_test_bench_elapsed __dybatpho_test_bench_status=0
   local -a __dybatpho_test_bench_samples=()
-  for ((__dybatpho_test_bench_run = 0; __dybatpho_test_bench_run < __dybatpho_test_bench_runs;  \
+  for ((__dybatpho_test_bench_run = 0; __dybatpho_test_bench_run < __dybatpho_test_bench_runs;
   __dybatpho_test_bench_run++)); do
     __dybatpho_test_time_command "${__dybatpho_test_bench_output_file}" __dybatpho_test_bench_elapsed "$@" \
       || __dybatpho_test_bench_status=$?

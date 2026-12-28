@@ -275,11 +275,11 @@ function __dybatpho_network_secret_config {
   __dybatpho_network_trace_off trace
   {
     for header in ${DYBATPHO_CURL_SECRET_HEADERS[@]+"${DYBATPHO_CURL_SECRET_HEADERS[@]}"}; do # kcov(skip)
-      [[ -n "${header}" ]] || continue                                                        # kcov(skip)
-      __dybatpho_network_config_escape_into network_config_escape "${header}"                 # kcov(skip)
-      printf 'header = "%s"\n' "${network_config_escape}"                                     # kcov(skip)
+      [[ -n "${header}" ]] || continue                                        # kcov(skip)
+      __dybatpho_network_config_escape_into network_config_escape "${header}" # kcov(skip)
+      printf 'header = "%s"\n' "${network_config_escape}"                     # kcov(skip)
     done
-    if [[ "${__config_secret_url}" == true ]]; then                                 # kcov(skip)
+    if [[ "${__config_secret_url}" == true ]]; then # kcov(skip)
       __dybatpho_network_config_escape_into network_config_escape "${__config_url}" # kcov(skip)
       printf 'url = "%s"\n' "${network_config_escape}"                              # kcov(skip)
     fi
@@ -304,8 +304,8 @@ function __dybatpho_network_with_secret_headers {
   # kcov reads the trace, which is off from here to `__dybatpho_network_trace_on`:
   # the `dybatpho::curl_auth_bearer` tests run these lines, unseen.
   __dybatpho_network_trace_off __dybatpho_network_wsh_trace
-  local -a __dybatpho_network_wsh_added=()                # kcov(skip)
-  while (($#)) && [[ "$1" != "--" ]]; do                  # kcov(skip)
+  local -a __dybatpho_network_wsh_added=() # kcov(skip)
+  while (($#)) && [[ "$1" != "--" ]]; do   # kcov(skip)
     [[ -z "$1" ]] || __dybatpho_network_wsh_added+=("$1") # kcov(skip)
     shift                                                 # kcov(skip)
   done
@@ -535,7 +535,7 @@ function dybatpho::curl_do {
       # Bash traces a command substitution that spans lines at its closing line,
       # where kcov does not look, and the `printf` runs untraced; "dybatpho::curl_do
       # sends a secret body byte for byte" runs all three lines.
-      code=$(command curl "${curl_args[@]}" ${url_args[@]+"${url_args[@]}"} < <(# kcov(skip)
+      code=$(command curl "${curl_args[@]}" ${url_args[@]+"${url_args[@]}"} < <( # kcov(skip)
         { set +x; } 2> /dev/null                   # kcov(skip)
         printf '%s' "${DYBATPHO_CURL_SECRET_DATA}" # kcov(skip)
       )) || {
@@ -1466,8 +1466,8 @@ function __dybatpho_network_circuit_shared {
       dybatpho::warn "${__dybatpho_network_cb_name} is open; skipping request (retry in ${__dybatpho_network_cs_left}s)"
       return 9
     fi
-    if ((__dybatpho_network_cs_probe > 0 && \
-      __dybatpho_network_cb_now - __dybatpho_network_cs_probe < DYBATPHO_CIRCUIT_COOLDOWN)); then
+    if ((__dybatpho_network_cs_probe > 0
+      && __dybatpho_network_cb_now - __dybatpho_network_cs_probe < DYBATPHO_CIRCUIT_COOLDOWN)); then
       dybatpho::flock_release "${__dybatpho_network_cs_fd}"
       dybatpho::warn "${__dybatpho_network_cb_name} is half-open and another process holds its trial; skipping request"
       return 9
@@ -1702,8 +1702,8 @@ function dybatpho::rate_limit {
     __dybatpho_network_rl_oldest="${DYBATPHO_RATE_EVENTS[${__dybatpho_network_rl_key}]%% *}"
     # The window comes from `__dybatpho_network_rate_spec`, which reads it in base ten and prints only digits.
     # dyshellint disable=BSG087 # read in base ten by the spec parser
-    __dybatpho_network_rl_wait_ms=$((__dybatpho_network_rl_oldest + __dybatpho_network_rl_window_ms - \
-      __dybatpho_network_rl_now))
+    __dybatpho_network_rl_wait_ms=$((__dybatpho_network_rl_oldest + __dybatpho_network_rl_window_ms
+      - __dybatpho_network_rl_now))
     ((__dybatpho_network_rl_wait_ms < 1)) && __dybatpho_network_rl_wait_ms=1
     # Another process may free or take a slot while this one waits.
     if [[ -n "${__dybatpho_network_rl_fd}" ]]; then

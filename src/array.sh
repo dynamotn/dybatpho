@@ -630,8 +630,8 @@ function dybatpho::array_slice {
   local __dybatpho_array_slice_end="${__dybatpho_array_slice_count}"
   ((__dybatpho_array_slice_length >= __dybatpho_array_slice_count - __dybatpho_array_slice_start)) \
     || __dybatpho_array_slice_end=$((__dybatpho_array_slice_start + __dybatpho_array_slice_length))
-  for ((__dybatpho_array_slice_index = __dybatpho_array_slice_start;  \
-  __dybatpho_array_slice_index < __dybatpho_array_slice_end;  \
+  for ((__dybatpho_array_slice_index = __dybatpho_array_slice_start;
+  __dybatpho_array_slice_index < __dybatpho_array_slice_end;
   __dybatpho_array_slice_index++)); do
     __dybatpho_array_slice_result+=("${__dybatpho_array_slice_values[${__dybatpho_array_slice_index}]}")
   done

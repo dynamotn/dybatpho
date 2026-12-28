@@ -416,7 +416,7 @@ function __dybatpho_helpers_sort {
           *)
             "${__dybatpho_helpers_sort_cmp}" "${__dybatpho_helpers_sort_right}" "${__dybatpho_helpers_sort_left}" "$@"
             ;;
-        esac then # kcov(skip) - a closing keyword has no command to fire on; the sort tests run it
+        esac; then # kcov(skip) - a closing keyword has no command to fire on; the sort tests run it
           __dybatpho_helpers_sort_into+=("${__dybatpho_helpers_sort_right}")
           ((__dybatpho_helpers_sort_r += 1))
         else
@@ -1059,7 +1059,7 @@ function dybatpho::is {
       esac
       ;;
     *) ;; # kcov(skip) - a case arm with no command has nothing for the trap to fire on
-  esac    # kcov(skip)
+  esac # kcov(skip)
   return 1
 }
 
@@ -1967,7 +1967,7 @@ function dybatpho::function_list {
         printf '%s\n' "${name}"
       fi
     fi
-  done < <(# kcov(skip)
+  done < <( # kcov(skip)
     shopt -s extdebug                                 # kcov(skip)
     declare -F ${names[@]+"${names[@]}"} 2> /dev/null # kcov(skip)
   )

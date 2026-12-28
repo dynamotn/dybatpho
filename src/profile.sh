@@ -97,8 +97,8 @@ function __dybatpho_profile_pop {
   ((elapsed >= 0)) || elapsed=0
   __DYBATPHO_PROFILE_CALLS["${name}"]=$((${__DYBATPHO_PROFILE_CALLS["${name}"]:-0} + 1))
   __DYBATPHO_PROFILE_TOTAL["${name}"]=$((${__DYBATPHO_PROFILE_TOTAL["${name}"]:-0} + elapsed))
-  __DYBATPHO_PROFILE_SELF["${name}"]=$((${__DYBATPHO_PROFILE_SELF["${name}"]:-0} + elapsed - \
-    __DYBATPHO_PROFILE_CHILDREN[last]))
+  __DYBATPHO_PROFILE_SELF["${name}"]=$((${__DYBATPHO_PROFILE_SELF["${name}"]:-0} + elapsed
+    - __DYBATPHO_PROFILE_CHILDREN[last]))
   unset '__DYBATPHO_PROFILE_NAMES[last]' '__DYBATPHO_PROFILE_STARTS[last]' '__DYBATPHO_PROFILE_CHILDREN[last]'
   if ((last > 0)); then
     __DYBATPHO_PROFILE_CHILDREN[last - 1]=$((__DYBATPHO_PROFILE_CHILDREN[last - 1] + elapsed))

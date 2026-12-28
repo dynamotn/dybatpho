@@ -391,10 +391,10 @@ function __dybatpho_sign_ssh_sign {
   cp -- "$2" "$4/data"
   __dybatpho_sign_run ssh-keygen -Y sign -n "${DYBATPHO_SIGN_NAMESPACE}" -f "$1" "$4/data" \
     < "${input}" > /dev/null 2> "$4/err" || {
-    local status=$?
-    __dybatpho_sign_report "ssh-keygen could not sign $2" "$4/err"
-    return "${status}"
-  }
+      local status=$?
+      __dybatpho_sign_report "ssh-keygen could not sign $2" "$4/err"
+      return "${status}"
+    }
   mv -f -- "$4/data.sig" "$3"
 }
 
@@ -474,10 +474,10 @@ function __dybatpho_sign_gpg_sign {
   ((${__dybatpho_sign_interactive:-0})) || mode=(--pinentry-mode error)
   __dybatpho_sign_run gpg --batch --yes ${mode[@]+"${mode[@]}"} --armor --detach-sign \
     --local-user "$1" --output "$3" -- "$2" < /dev/null > /dev/null 2> "$4/err" || {
-    local status=$?
-    __dybatpho_sign_report "gpg could not sign $2" "$4/err"
-    return "${status}"
-  }
+      local status=$?
+      __dybatpho_sign_report "gpg could not sign $2" "$4/err"
+      return "${status}"
+    }
 }
 
 #######################################
@@ -653,9 +653,9 @@ function __dybatpho_sign_gpg_public_key {
   fi
   __dybatpho_sign_run gpg --batch --armor --export-options export-minimal --export -- "${fpr}!" \
     < /dev/null > "$2/public" 2> "$2/err" && [[ -s "$2/public" ]] || {
-    __dybatpho_sign_report "gpg could not export $1" "$2/err"
-    return 1
-  }
+      __dybatpho_sign_report "gpg could not export $1" "$2/err"
+      return 1
+    }
   cat -- "$2/public"
 }
 

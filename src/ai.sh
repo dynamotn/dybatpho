@@ -572,7 +572,7 @@ function __dybatpho_ai_api_key_into {
   # lines run while it is suspended carry `kcov(skip)`: the tests of a missing
   # key, of each key variable and of a backend without a key run them.
   __dybatpho_network_trace_off __dybatpho_ai_key_trace
-  if [[ -n "${DYBATPHO_AI_API_KEY:+set}" ]]; then            # kcov(skip)
+  if [[ -n "${DYBATPHO_AI_API_KEY:+set}" ]]; then # kcov(skip)
     __dybatpho_ai_key_ref="${DYBATPHO_AI_API_KEY}"           # kcov(skip)
     __dybatpho_network_trace_on "${__dybatpho_ai_key_trace}" # kcov(skip)
     return 0
@@ -1071,7 +1071,7 @@ function __dybatpho_ai_endpoint_into {
   __dybatpho_network_trace_off __dybatpho_ai_ep_trace
   # A rehearsal sends nothing, so it needs no key; a real request is refused
   # here, in the shell that would send it, rather than sent without one.
-  if ! dybatpho::is true "${DYBATPHO_DRY_RUN:-${DRY_RUN:-}}"; then                 # kcov(skip)
+  if ! dybatpho::is true "${DYBATPHO_DRY_RUN:-${DRY_RUN:-}}"; then # kcov(skip)
     __dybatpho_ai_api_key_into __dybatpho_ai_ep_key "${__dybatpho_ai_ep_provider}" # kcov(skip)
   fi
   case "${__dybatpho_ai_ep_provider}" in # kcov(skip)

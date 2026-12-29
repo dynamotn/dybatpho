@@ -1409,6 +1409,68 @@ __dybatpho_process_signal_job ${__dybatpho_process_timeout_signal} \"\${__dybatp
 }
 
 #######################################
+# @description Run a command and keep at most so many bytes of what it prints.
+#   Its standard output goes to a temporary file rather than through a pipe, so
+#   a process the command leaves behind cannot hold this call open, as it would
+#   `$(...)`. Standard error is left to the caller.
+#
+#   The command runs in a subshell of the caller, so a shell function works but
+#   cannot change the caller's variables. A signal is passed on to it as
+#   `dybatpho::run_with_timeout` does.
+# @example
+#   dybatpho::run_capture --max-bytes 65536 --timeout 20 body -- ./render.sh "${page}" \
+#     || dybatpho::die "Rendering failed"
+#
+# @arg $1 string? Options, before the variable
+# @arg $2 string Name of the variable receiving the output
+# @arg $3 string Literal `--` separating the variable from the command
+# @arg $@ string Command and arguments
+# @option --max-bytes <n> Keep the first `n` bytes; everything by default
+# @option --timeout <seconds> [default: 0] Seconds to allow, or `0` for no limit
+# @option --stdin-null Give the command `/dev/null` as standard input instead of the caller's
+# @set The named variable, without trailing newlines and NUL bytes, as `$(...)` would, even when the command fails
+# @env DYBATPHO_TIMEOUT_KILL_AFTER number [default: 5] Seconds between SIGTERM and SIGKILL
+# @exitcode 124 The command was still running when the limit elapsed
+# @exitcode * Exit code of the command
+# @exitcode 1 Stop the script when an option, the variable name or the command is missing or not usable
+# @tip The cap is on what is kept: a command that prints more still runs to its end and fills the temporary file, and
+#   the last character kept may be cut
+#######################################
+function dybatpho::run_capture {
+  local __dybatpho_process_timeout_idle="" __dybatpho_process_timeout_stdin_null=false
+  local __dybatpho_process_timeout_foreground=false __dybatpho_process_timeout_on_start=""
+  local __dybatpho_process_timeout_why="" __dybatpho_process_timeout_reason=""
+  local __dybatpho_process_timeout_out="" __dybatpho_process_timeout_err=""
+  local __dybatpho_process_timeout_seconds=0 __dybatpho_process_capture_bytes=""
+  local -a __dybatpho_process_timeout_watched=() __dybatpho_process_capture_parsed=()
+  __dybatpho_helpers_options_into - __dybatpho_process_capture_parsed \
+    '--max-bytes=__dybatpho_process_capture_bytes:number --timeout=__dybatpho_process_timeout_seconds:number
+      --stdin-null=__dybatpho_process_timeout_stdin_null' \
+    leading '--?*' "${FUNCNAME[0]}: Unknown option '{option}'" "${FUNCNAME[0]}: {option} needs a {noun}" -- "$@"
+  shift "${__dybatpho_process_capture_parsed[0]}"
+  [[ $# -ge 3 && "$2" == "--" ]] || dybatpho::die "${FUNCNAME[0]}: Expected: [options] variable -- command [args...]"
+  dybatpho::expect_ref "$1"
+  [[ -z "${__dybatpho_process_capture_bytes}" || "${__dybatpho_process_capture_bytes}" =~ ^[0-9]{1,18}$ ]] \
+    || dybatpho::die "${FUNCNAME[0]}: --max-bytes must be a whole number, got '${__dybatpho_process_capture_bytes}'"
+  local -n __dybatpho_process_capture_ref="$1"
+  shift 2
+
+  local __dybatpho_process_capture_status=0
+  __dybatpho_create_temp_into __dybatpho_process_timeout_out ".out" "capture"
+  __dybatpho_process_timeout_run "${FUNCNAME[0]}" "$@" || __dybatpho_process_capture_status=$?
+  if [[ -n "${__dybatpho_process_capture_bytes}" ]]; then
+    # shellcheck disable=SC2034 # the reference sets the caller's variable
+    __dybatpho_process_capture_ref="$(head -c "$((10#${__dybatpho_process_capture_bytes}))" \
+      < "${__dybatpho_process_timeout_out}" | LC_ALL=C tr -d '\000')"
+  else
+    __dybatpho_process_capture_ref="$(LC_ALL=C tr -d '\000' < "${__dybatpho_process_timeout_out}")"
+  fi
+  rm -f -- "${__dybatpho_process_timeout_out}" &> /dev/null || true
+  __dybatpho_process_forget_cleanup "${__dybatpho_process_timeout_out}"
+  return "${__dybatpho_process_capture_status}"
+}
+
+#######################################
 # @description Start a command in the background under a name.
 #   The name is how every other helper in this group refers to the job, because
 #   a process ID is both unreadable in a script and unusable once the job has

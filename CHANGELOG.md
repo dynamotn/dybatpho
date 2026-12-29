@@ -19,6 +19,11 @@ Older releases are archived by major version: [5.x](docs/changelog/CHANGELOG-5.x
   from `total`. `--stdin-null` closes its standard input, `--foreground` lets
   it use the terminal, and `--on-start <function>` receives its process ID. The
   options go before the seconds; calls without them work as before.
+- **`process` — `dybatpho::run_capture` captures a command's output with a cap
+  and a time limit.** `dybatpho::run_capture --max-bytes 65536 --timeout 20 body
+  -- <command>` keeps the first bytes of standard output and returns the
+  command's status, or 124; a process the command leaves running does not hold
+  the call open, as it would `$(...)`.
 - **`helpers` — `dybatpho::wait_until --jitter` and `--each <function>`**:
   backing off now follows the policy `retry` uses, with optional jitter so many
   waiters do not try at once; `--each` runs after every failed try and can end

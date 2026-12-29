@@ -1862,6 +1862,77 @@ sys.stdout.write(out.decode())
   done
 }
 
+@test "dybatpho::run_capture keeps the first bytes and the exit code" {
+  local body="stale" status=0
+  _prints() {
+    printf 'one\ntwo\n\n'
+    printf 'aside\n' >&2
+    return 3
+  }
+  dybatpho::run_capture body -- _prints 2> "${BATS_TEST_TMPDIR}/err" || status=$?
+  assert_equal "${status}" 3
+  assert_equal "${body}" $'one\ntwo'
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/err")" "aside"
+
+  dybatpho::run_capture --max-bytes 5 body -- printf 'abcdefgh'
+  assert_equal "${body}" "abcde"
+  dybatpho::run_capture --max-bytes 0 body -- printf 'abcdefgh'
+  assert_equal "${body}" ""
+  # A NUL byte is dropped without a warning from Bash.
+  dybatpho::run_capture body -- printf 'a\0b' 2> "${BATS_TEST_TMPDIR}/err"
+  assert_equal "${body}" "ab"
+  assert_equal "$(< "${BATS_TEST_TMPDIR}/err")" ""
+}
+
+@test "dybatpho::run_capture never waits for a process left behind, and keeps what came before a limit" {
+  local body="" status=0
+  _leaves_one() {
+    sleep 20 &
+    printf 'done'
+  }
+  SECONDS=0
+  dybatpho::run_capture body -- _leaves_one
+  assert_equal "${body}" "done"
+  _hangs() {
+    printf 'partial'
+    sleep 60
+  }
+  dybatpho::run_capture --timeout 1 body -- _hangs || status=$?
+  assert_equal "${status} ${body}" "124 partial"
+  ((SECONDS < 15)) || fail "took ${SECONDS}s"
+}
+
+@test "dybatpho::run_capture runs the command in a subshell, with the standard input asked for" {
+  local body="" kept="mine" status=0 input="${BATS_TEST_TMPDIR}/input"
+  printf 'from the caller\n' > "${input}"
+  dybatpho::run_capture body -- cat < "${input}"
+  assert_equal "${body}" "from the caller"
+  dybatpho::run_capture --stdin-null body -- cat < "${input}"
+  assert_equal "${body}" ""
+  _exits() {
+    kept="changed"
+    exit 4
+  }
+  dybatpho::run_capture body -- _exits || status=$?
+  assert_equal "${status} ${kept}" "4 mine"
+}
+
+@test "dybatpho::run_capture refuses what it cannot use" {
+  run dybatpho::run_capture body true
+  assert_failure 1
+  assert_output --partial "Expected: [options] variable -- command"
+  run dybatpho::run_capture body --
+  assert_failure 1
+  run dybatpho::run_capture --max-bytes 1k body -- true
+  assert_failure 1
+  assert_output --partial "--max-bytes must be a whole number"
+  run dybatpho::run_capture --timeout soon body -- true
+  assert_failure 1
+  assert_output --partial "dybatpho::run_capture: Timeout must be"
+  run dybatpho::run_capture __dybatpho_x -- true
+  assert_failure 1
+}
+
 @test "dybatpho::run_with_timeout reads seconds with a leading zero in base ten" {
   # Arithmetic read `08` as an invalid octal number: each check failed with an
   # error, and a grace of `09` became an immediate SIGKILL.

@@ -7,7 +7,7 @@
 # @description Demonstrates dybatpho::retry, retry_until, dry_run, breakpoint,
 #              expect_args, expect_envs, require, command_exists_all, is,
 #              coalesce, coalesce_cmd, default_env, int_or, require_envs_any, assert, wait_until,
-#              try, run_with_timeout, background_run, wait_all, kill_children,
+#              try, run_with_timeout, run_capture, background_run, wait_all, kill_children,
 #              pid_file_write, pid_file_is_running, pid_file_remove,
 #              process_stop, background_detach, process_start_time, process_is_same,
 #              signals_capture, signals_restore, signals_raise, and error/signal handlers
@@ -291,6 +291,10 @@ function _demo_run_with_timeout {
   status=0
   dybatpho::run_with_timeout --idle 1 --why reason 60 _slow_function || status=$?
   dybatpho::info "A command that went quiet is ended with ${status}, by the '${reason}' limit"
+
+  local body
+  dybatpho::run_capture --max-bytes 8 --timeout 5 body -- echo "A long line, cut short"
+  dybatpho::info "The first 8 bytes captured: ${body}"
 }
 
 # --- background jobs ------------------------------------------------------

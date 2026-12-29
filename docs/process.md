@@ -46,6 +46,7 @@ writes PID files.
 - [`dybatpho::dry_run`](#dybatphodry_run) — Print a command instead of executing it when dry-run mode is enabled.
 - [`dybatpho::try`](#dybatphotry) — Run a command and catch its failure, including a `dybatpho::die` or an `exit`, instead of letting it end the script. The command runs in a subshell of the calling shell, so it can call any function the caller has defined, read its variables and its standard input, and nothing it changes -- variables, the working directory, traps -- leaks back. Its standard output and standard error are captured into the two named variables, with trailing newlines removed as `$(...)` would, so the message a `dybatpho::die` printed is in the error variable rather than on the terminal. The status of the command is the status of this call. Give an empty name to discard one of the streams. As with any command run inside `if`, `||`, or `&&`, Bash suspends `errexit` for the command, and calling `dybatpho::try` outside such a condition under `set -e` ends the script when the command fails. Test its status, or collect it with `|| status=$?`.
 - [`dybatpho::run_with_timeout`](#dybatphorun_with_timeout) — Run a command and end it if it takes too long. The system `timeout` is used when it is available and usable, and a pure-Bash watchdog takes over when it is not, which is the common case on macOS, where coreutils is not installed by default. A shell function always takes the Bash path, because `timeout` executes a program and cannot see the caller's functions. The command is ended with SIGTERM first and SIGKILL afterwards, so a job that traps SIGTERM still gets to clean up before it is removed, and one that ignores it is still removed. A HUP, INT or TERM the script receives while the command runs, such as Ctrl-C, is passed on to the command and whatever it started, and raised again in the script once the command has ended, so the script stops -- or its own handler runs -- as it would without a time limit. A signal the script ignores stays ignored, for the command as well. `--idle` adds a second limit, on how long the command may go without producing anything: the files named with `--watch` keeping their size, or, without one, the command writing no output. In that second case its output goes through temporary files, so the command does not see a terminal, and its standard output and standard error are passed on moments later, each in order but not in order with each other.
+- [`dybatpho::run_capture`](#dybatphorun_capture) — Run a command and keep at most so many bytes of what it prints. Its standard output goes to a temporary file rather than through a pipe, so a process the command leaves behind cannot hold this call open, as it would `$(...)`. Standard error is left to the caller. The command runs in a subshell of the caller, so a shell function works but cannot change the caller's variables. A signal is passed on to it as `dybatpho::run_with_timeout` does.
 - [`dybatpho::background_run`](#dybatphobackground_run) — Start a command in the background under a name. The name is how every other helper in this group refers to the job, because a process ID is both unreadable in a script and unusable once the job has been reaped. Starting a second job under a name whose job is still running is refused rather than silently forgetting the first one. The job runs in a subshell of the calling shell, so it can call any function the caller has defined, and it leads its own process group, so `dybatpho::kill_children` can end its children along with it.
 - [`dybatpho::background_detach`](#dybatphobackground_detach) — Start a command that outlives the script: in its own process group, with standard input from `/dev/null`, its output appended to a log, the descriptors named closed, and removed from the shell's job table. Unlike `dybatpho::background_run`, the job is not tracked: `dybatpho::wait_all` and `dybatpho::kill_children` leave it alone.
 - [`dybatpho::background_pid`](#dybatphobackground_pid) — Print the process ID of a background job.
@@ -94,6 +95,10 @@ writes PID files.
 **[`dybatpho::run_with_timeout`](#dybatphorun_with_timeout)**
 
 - Compare the exit code against 124 to tell a timeout apart from a command that failed on its own
+
+**[`dybatpho::run_capture`](#dybatphorun_capture)**
+
+- The cap is on what is kept: a command that prints more still runs to its end and fills the temporary file, and the last character kept may be cut
 
 **[`dybatpho::background_detach`](#dybatphobackground_detach)**
 
@@ -479,6 +484,60 @@ dybatpho::run_with_timeout --idle 60 --why reason 3600 ./import.sh \
 
 - `124`: The command was still running when the limit elapsed
 - `*`: Exit code of the command
+
+---
+
+### `dybatpho::run_capture`
+
+Run a command and keep at most so many bytes of what it prints.
+Its standard output goes to a temporary file rather than through a pipe, so
+a process the command leaves behind cannot hold this call open, as it would
+`$(...)`. Standard error is left to the caller.
+
+The command runs in a subshell of the caller, so a shell function works but
+cannot change the caller's variables. A signal is passed on to it as
+`dybatpho::run_with_timeout` does.
+
+**🧪 Example**
+
+```bash
+dybatpho::run_capture --max-bytes 65536 --timeout 20 body -- ./render.sh "${page}" \
+  || dybatpho::die "Rendering failed"
+
+```
+
+**🎛️ Options**
+
+| Option | Description |
+| --- | --- |
+| **--max-bytes \<n\>** | Keep the first `n` bytes; everything by default |
+| **--timeout \<seconds\>** | [default: 0] Seconds to allow, or `0` for no limit |
+| **--stdin-null** | Give the command `/dev/null` as standard input instead of the caller's |
+
+**🧾 Arguments**
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `$1` | string | no |  | Options, before the variable |
+| `$2` | string | yes |  | Name of the variable receiving the output |
+| `$3` | string | yes |  | Literal `--` separating the variable from the command |
+| `$@` | string | yes |  | Command and arguments |
+
+**🌍 Environment variables**
+
+| Variable | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| **`DYBATPHO_TIMEOUT_KILL_AFTER`** | number | no | `5` | Seconds between SIGTERM and SIGKILL |
+
+**🧩 Variable sets**
+
+- **`The`** (named): variable, without trailing newlines and NUL bytes, as `$(...)` would, even when the command fails
+
+**🚦 Exit codes**
+
+- `124`: The command was still running when the limit elapsed
+- `*`: Exit code of the command
+- `1`: Stop the script when an option, the variable name or the command is missing or not usable
 
 ---
 
